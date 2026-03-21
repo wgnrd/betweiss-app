@@ -231,9 +231,9 @@ export async function loadMarketState(): Promise<MarketState> {
 
 	try {
 		const [bets, options, wagers, userRecord] = await Promise.all([
-			pb.collection("bets").getFullList<BetRecord>({ sort: "-created" }),
-			pb.collection("bet_options").getFullList<BetOptionRecord>({ sort: "created" }),
-			pb.collection("wagers").getFullList<WagerRecord>({ sort: "created" }),
+			pb.collection("bets").getFullList<BetRecord>(),
+			pb.collection("bet_options").getFullList<BetOptionRecord>(),
+			pb.collection("wagers").getFullList<WagerRecord>(),
 			pb.collection("users").getOne<PocketBaseUserRecord>(authUser.id),
 		]);
 
@@ -257,7 +257,10 @@ export async function loadMarketState(): Promise<MarketState> {
 			lastClaimDay: userRecord.last_claim_day ?? createDefaultState().lastClaimDay,
 			claimStreak: userRecord.claim_streak ?? 0,
 			bestClaimStreak: userRecord.best_claim_streak ?? 0,
-			bets: bets.map((bet) => mapBet(bet, options, wagersByOptionId)),
+			bets: bets
+				.slice()
+				.sort((left, right) => new Date(right.created).getTime() - new Date(left.created).getTime())
+				.map((bet) => mapBet(bet, options, wagersByOptionId)),
 		};
 	} catch (error) {
 		return cachedState;
