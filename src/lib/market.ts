@@ -1,0 +1,172 @@
+export type Wager = {
+	id: string;
+	amount: number;
+	bettorId: string | null;
+	by: string;
+	createdAt: string;
+	isSeed: boolean;
+};
+
+export type Outcome = {
+	id: string;
+	name: string;
+	total: number;
+	wagers: Wager[];
+};
+
+export type Bet = {
+	id: string;
+	title: string;
+	category: string;
+	description: string;
+	createdAt: string;
+	creatorId: string;
+	createdBy: string;
+	creatorSeedAmount: number;
+	closesAt: string;
+	resolvedAt?: string;
+	resolvedOptionId?: string;
+	burnedOnSettlement?: number;
+	creationBonusAwarded: boolean;
+	engagementBonusAwarded: boolean;
+	settlementBonusAwarded: boolean;
+	seedRefundAwarded: boolean;
+	options: Outcome[];
+};
+
+export type MarketState = {
+	isAuthenticated: boolean;
+	currentUserId: string | null;
+	currentUserName: string;
+	wallet: number;
+	totalClaimed: number;
+	totalBurned: number;
+	lastClaimDay: string;
+	claimStreak: number;
+	bestClaimStreak: number;
+	bets: Bet[];
+};
+
+export type CreateBetInput = {
+	title: string;
+	category: string;
+	description: string;
+	optionA: string;
+	optionB: string;
+	closeDate: string;
+	seedAmount: number;
+};
+
+export type AuthUser = {
+	id: string;
+	email: string;
+	displayName: string;
+	walletBalance: number;
+	totalClaimed: number;
+	totalBurned: number;
+	lastClaimDay: string;
+	claimStreak: number;
+	bestClaimStreak: number;
+};
+
+export const DAILY_DRIP = 150;
+export const STARTING_BALANCE = 600;
+export const BURN_RATE = 0.1;
+export const MARKET_SEED_NAME = "Market seed";
+export const CREATION_BONUS = 20;
+export const ENGAGEMENT_BONUS = 40;
+export const SETTLEMENT_BONUS = 15;
+export const ENGAGEMENT_WAGER_TARGET = 3;
+
+export function getDayStamp(date: Date) {
+	return date.toISOString().slice(0, 10);
+}
+
+export function addDays(date: Date, amount: number) {
+	return new Date(date.getTime() + amount * 86_400_000);
+}
+
+export function formatDateInput(date: Date) {
+	return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+		date.getDate()
+	).padStart(2, "0")}`;
+}
+
+export function createDefaultState(): MarketState {
+	return {
+		isAuthenticated: false,
+		currentUserId: null,
+		currentUserName: "",
+		wallet: 0,
+		totalClaimed: 0,
+		totalBurned: 0,
+		lastClaimDay: getDayStamp(addDays(new Date(), -1)),
+		claimStreak: 0,
+		bestClaimStreak: 0,
+		bets: [],
+	};
+}
+
+export function calculateBurn(amount: number) {
+	const burned = Math.round(amount * BURN_RATE);
+	return { burned, distributable: amount - burned };
+}
+
+export function getPendingDrip(lastClaimDay: string): number {
+	const claimedToday = lastClaimDay === getDayStamp(new Date());
+	return claimedToday ? 0 : DAILY_DRIP;
+}
+
+export function formatOdds(option: Outcome, totalPool: number) {
+	if (option.total <= 0 || totalPool <= 0) {
+		return "Open odds";
+	}
+
+	return `${(totalPool / option.total).toFixed(2)}x payout`;
+}
+
+export function getShare(option: Outcome, totalPool: number) {
+	if (totalPool <= 0) {
+		return 0;
+	}
+
+	return Math.round((option.total / totalPool) * 100);
+}
+
+export function getTotalPool(bet: Bet) {
+	return bet.options.reduce((sum, option) => sum + option.total, 0);
+}
+
+export function getCreatorRewardTotal(bet: Bet) {
+	return (
+		(bet.creationBonusAwarded ? CREATION_BONUS : 0) +
+		(bet.engagementBonusAwarded ? ENGAGEMENT_BONUS : 0) +
+		(bet.settlementBonusAwarded ? SETTLEMENT_BONUS : 0) +
+		(bet.seedRefundAwarded ? bet.creatorSeedAmount : 0)
+	);
+}
+
+export function getCreatorNetPosition(bet: Bet) {
+	return getCreatorRewardTotal(bet) - bet.creatorSeedAmount;
+}
+
+export function countCommunityWagers(bet: Bet) {
+	return bet.options.reduce((sum, option) => {
+		return (
+			sum +
+			option.wagers.filter((wager) => !wager.isSeed && wager.bettorId !== bet.creatorId).length
+		);
+	}, 0);
+}
+
+export function getEngagementProgress(bet: Bet) {
+	return Math.min(countCommunityWagers(bet), ENGAGEMENT_WAGER_TARGET);
+}
+
+export function getWinningOption(bet: Bet) {
+	if (!bet.resolvedOptionId) {
+		return null;
+	}
+
+	return bet.options.find((option) => option.id === bet.resolvedOptionId) ?? null;
+}

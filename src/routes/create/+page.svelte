@@ -1,0 +1,279 @@
+<svelte:options runes={true} />
+
+<script lang="ts">
+	import { goto } from "$app/navigation";
+	import { onMount } from "svelte";
+	import { createBet as createBetMutation, getCachedMarketState, loadMarketState } from "$lib/backend.js";
+	import { Badge } from "$lib/components/ui/badge/index.js";
+	import { Button } from "$lib/components/ui/button/index.js";
+	import { Input } from "$lib/components/ui/input/index.js";
+	import { Textarea } from "$lib/components/ui/textarea/index.js";
+	import * as Card from "$lib/components/ui/card/index.js";
+	import PlusCircle from "phosphor-svelte/lib/PlusCircle";
+	import Sparkle from "phosphor-svelte/lib/Sparkle";
+	import {
+		CREATION_BONUS,
+		ENGAGEMENT_BONUS,
+		ENGAGEMENT_WAGER_TARGET,
+		SETTLEMENT_BONUS,
+		type CreateBetInput,
+		type MarketState,
+		addDays,
+		formatDateInput
+	} from "$lib/market.js";
+
+	let loaded = $state(false);
+	let toast = $state("");
+	let toastTimer: number | undefined;
+	let market: MarketState = $state(getCachedMarketState());
+	let form: CreateBetInput = $state(createDefaultForm());
+
+	onMount(() => {
+		form.closeDate = formatDateInput(addDays(new Date(), 1));
+		void refreshMarket();
+	});
+
+	function createDefaultForm(): CreateBetInput {
+		return {
+			title: "",
+			category: "",
+			description: "",
+			optionA: "",
+			optionB: "",
+			closeDate: formatDateInput(addDays(new Date(), 1)),
+			seedAmount: 100
+		};
+	}
+
+	function showToast(message: string) {
+		toast = message;
+		window.clearTimeout(toastTimer);
+		toastTimer = window.setTimeout(() => {
+			toast = "";
+		}, 2400);
+	}
+
+	async function createBet() {
+		if (!market.isAuthenticated) {
+			showToast("Sign in on the auth page before creating a market.");
+			return;
+		}
+
+		const title = form.title.trim();
+		const category = form.category.trim();
+		const description = form.description.trim();
+		const optionA = form.optionA.trim();
+		const optionB = form.optionB.trim();
+		const seedAmount = Number(form.seedAmount);
+
+		if (!title || !category || !description || !optionA || !optionB || !form.closeDate) {
+			showToast("Fill in all the bet details before launching it.");
+			return;
+		}
+
+		if (optionA.toLowerCase() === optionB.toLowerCase()) {
+			showToast("Make the two outcomes distinct so the room has a real choice.");
+			return;
+		}
+
+		if (!Number.isFinite(seedAmount) || seedAmount < 0) {
+			showToast("Starter pot must be a valid token number.");
+			return;
+		}
+
+		if (seedAmount > market.wallet) {
+			showToast("That starter pot is bigger than your current token pouch.");
+			return;
+		}
+
+		try {
+			const result = await createBetMutation({
+				title,
+				category,
+				description,
+				optionA,
+				optionB,
+				closeDate: form.closeDate,
+				seedAmount
+			});
+
+			form = createDefaultForm();
+			await refreshMarket();
+			showToast(result.message ?? `Bet launched: "${title}" is live for the office.`);
+			await goto("/");
+		} catch (error) {
+			showToast(error instanceof Error ? error.message : "That market could not be created.");
+		}
+	}
+
+	async function refreshMarket() {
+		try {
+			market = await loadMarketState();
+		} catch (error) {
+			showToast(error instanceof Error ? error.message : "Could not load your wallet.");
+		} finally {
+			loaded = true;
+		}
+	}
+</script>
+
+<svelte:head>
+	<title>Betweiss | Create a Bet</title>
+	<meta
+		name="description"
+		content="Create a new office bet with two outcomes, a closing date, and a starter pot."
+	/>
+</svelte:head>
+
+<div class="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(120,196,255,0.18),_transparent_24%),radial-gradient(circle_at_bottom_right,_rgba(252,201,91,0.2),_transparent_28%),linear-gradient(180deg,_var(--background)_0%,_color-mix(in_oklab,var(--background)_82%,white)_100%)]">
+	<div class="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-6 lg:px-8">
+		<section class="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+			<Card.Root class="border-border/60 bg-card/90 shadow-[0_20px_70px_rgba(28,32,51,0.12)] backdrop-blur">
+				<Card.Content class="space-y-6 p-6 md:p-8">
+					<div class="flex flex-wrap items-center gap-3">
+						<Badge class="bg-[color:var(--chart-2)]/14 text-[color:var(--chart-2)] hover:bg-[color:var(--chart-2)]/14">
+							Dedicated create page
+						</Badge>
+						<Badge variant="outline">{market.isAuthenticated ? "Market setup" : "Sign-in required"}</Badge>
+					</div>
+
+					<div class="space-y-4">
+						<h1 class="text-4xl leading-none font-black tracking-[-0.06em] md:text-5xl">
+							Launch the next office prediction frenzy.
+						</h1>
+						<p class="text-sm leading-6 text-muted-foreground md:text-base">
+							Set up a clear question, two outcomes, and a starter pot. Once it is live, it
+							appears back on the home page in the hottest bets section.
+						</p>
+						{#if !market.isAuthenticated && loaded}
+							<p class="text-sm leading-6 text-muted-foreground">
+								Sign in on the auth page to create persisted markets and deduct seed from your real wallet.
+							</p>
+						{/if}
+					</div>
+
+					<div class="grid gap-4">
+						<div class="border border-border bg-background/70 p-4">
+							<p class="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">Wallet available</p>
+							<p class="mt-2 text-3xl font-black tracking-[-0.05em]">{market.wallet.toLocaleString()}</p>
+							<p class="mt-1 text-sm text-muted-foreground">Tokens ready to seed fresh markets.</p>
+						</div>
+
+						<div class="rounded-none border border-border bg-secondary/70 p-4 text-sm leading-6 text-muted-foreground">
+							The starter pot is split evenly across both outcomes, and your seed opens the market
+							without counting as your own bet. You earn {CREATION_BONUS} on launch, {ENGAGEMENT_BONUS}
+							after {ENGAGEMENT_WAGER_TARGET} outside wagers, and {SETTLEMENT_BONUS} when you settle.
+							If the market earns engagement, your full seed comes back at settlement too.
+						</div>
+					</div>
+
+					<div class="flex flex-wrap gap-3">
+						<Button href="/" variant="outline">Back to home</Button>
+						<Button href="/bets" variant="outline">View all bets</Button>
+					</div>
+				</Card.Content>
+			</Card.Root>
+
+			<Card.Root class="border-border/60 bg-card/92 shadow-[0_22px_70px_rgba(28,32,51,0.14)] backdrop-blur">
+				<Card.Header class="space-y-3">
+					<div class="flex items-center justify-between gap-3">
+						<Badge variant="outline">Create a bet</Badge>
+						<PlusCircle size={18} />
+					</div>
+					<Card.Title class="text-3xl leading-none font-black tracking-[-0.06em]">
+						Build a market with clear sides
+					</Card.Title>
+					<Card.Description class="text-sm leading-6">
+						Write the question so teammates instantly understand what they are backing.
+					</Card.Description>
+				</Card.Header>
+
+				<Card.Content>
+					<form
+						class="grid gap-4"
+						onsubmit={(event) => {
+							event.preventDefault();
+							void createBet();
+						}}
+					>
+						<fieldset class="grid gap-4" disabled={!market.isAuthenticated}>
+							<div class="grid gap-2">
+								<label class="text-[11px] uppercase tracking-[0.22em] text-muted-foreground" for="title">
+									Bet title
+								</label>
+								<Input
+									id="title"
+									bind:value={form.title}
+									placeholder="Will the launch demo end with applause?"
+								/>
+							</div>
+
+							<div class="grid gap-2">
+								<label class="text-[11px] uppercase tracking-[0.22em] text-muted-foreground" for="category">
+									Category
+								</label>
+								<Input id="category" bind:value={form.category} placeholder="Launch, Office, Product..." />
+							</div>
+
+							<div class="grid gap-2">
+								<label class="text-[11px] uppercase tracking-[0.22em] text-muted-foreground" for="description">
+									Short description
+								</label>
+								<Textarea
+									id="description"
+									bind:value={form.description}
+									placeholder="Keep it fun, clear, and very office-safe."
+									class="min-h-24"
+								/>
+							</div>
+
+							<div class="grid gap-4 md:grid-cols-2">
+								<div class="grid gap-2">
+									<label class="text-[11px] uppercase tracking-[0.22em] text-muted-foreground" for="optionA">
+										Option A
+									</label>
+									<Input id="optionA" bind:value={form.optionA} placeholder="Absolutely" />
+								</div>
+								<div class="grid gap-2">
+									<label class="text-[11px] uppercase tracking-[0.22em] text-muted-foreground" for="optionB">
+										Option B
+									</label>
+									<Input id="optionB" bind:value={form.optionB} placeholder="No chance" />
+								</div>
+							</div>
+
+							<div class="grid gap-4 md:grid-cols-2">
+								<div class="grid gap-2">
+									<label class="text-[11px] uppercase tracking-[0.22em] text-muted-foreground" for="closeDate">
+										Closing date
+									</label>
+									<Input id="closeDate" type="date" bind:value={form.closeDate} />
+								</div>
+								<div class="grid gap-2">
+									<label class="text-[11px] uppercase tracking-[0.22em] text-muted-foreground" for="seedAmount">
+										Starter pot
+									</label>
+									<Input id="seedAmount" type="number" min="0" step="10" bind:value={form.seedAmount} />
+								</div>
+							</div>
+
+							<Button
+								type="submit"
+								disabled={!market.isAuthenticated}
+								class="w-full bg-[color:var(--chart-2)] text-white hover:bg-[color:var(--chart-2)]/90"
+							>
+								{market.isAuthenticated ? "Create bet and seed it" : "Sign in on the auth page to create a bet"}
+							</Button>
+						</fieldset>
+					</form>
+				</Card.Content>
+			</Card.Root>
+		</section>
+	</div>
+</div>
+
+{#if toast}
+	<div class="fixed right-4 bottom-4 z-50 border border-border bg-card px-4 py-3 text-sm shadow-2xl md:right-6 md:bottom-6">
+		{toast}
+	</div>
+{/if}

@@ -1,0 +1,8 @@
+node_modules
+.svelte-kit
+build
+.pnpm-store
+.git
+coverage
+*.log
+pb_data
