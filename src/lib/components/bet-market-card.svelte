@@ -1,6 +1,8 @@
 <svelte:options runes={true} />
 
 <script lang="ts">
+	import { onMount } from "svelte";
+	import { page } from "$app/state";
 	import { Badge } from "$lib/components/ui/badge/index.js";
 	import { Button } from "$lib/components/ui/button/index.js";
 	import { Input } from "$lib/components/ui/input/index.js";
@@ -12,7 +14,7 @@
 		getShare,
 		getTotalPool,
 		getWinningOption,
-		type Bet
+		type Bet,
 	} from "$lib/market.js";
 
 	type WagerHandler = (betId: string, optionId: string, amount: number) => void;
@@ -24,7 +26,7 @@
 		currentUserId,
 		onWager,
 		onResolve,
-		class: className = ""
+		class: className = "",
 	}: {
 		bet: Bet;
 		wallet: number;
@@ -34,12 +36,50 @@
 		class?: string;
 	} = $props();
 
+	let currentTime = $state<number | null>(null);
 	let totalPool = $derived(getTotalPool(bet));
-	let isClosed = $derived(new Date(bet.closesAt).getTime() < Date.now());
+	let isClosed = $derived(currentTime !== null && new Date(bet.closesAt).getTime() < currentTime);
+	let isGuest = $derived(!currentUserId);
 	let isCreator = $derived(Boolean(currentUserId) && bet.creatorId === currentUserId);
 	let winningOption = $derived(getWinningOption(bet));
 	let isResolved = $derived(Boolean(bet.resolvedAt));
 	let defaultAmount = $derived(Math.max(Math.min(wallet, 50), 10).toString());
+	let authHref = $derived("/auth?redirectTo=" + encodeURIComponent(page.url.pathname));
+
+	function parseTimestamp(value: string | null | undefined) {
+		if (typeof value !== "string" || value.trim() === "") {
+			return null;
+		}
+
+		const normalized = value.includes("T") ? value : value.replace(" ", "T");
+		const timestamp = Date.parse(normalized);
+
+		if (!Number.isNaN(timestamp)) {
+			return timestamp;
+		}
+
+		const utcTimestamp = Date.parse(`${normalized}Z`);
+		return Number.isNaN(utcTimestamp) ? null : utcTimestamp;
+	}
+
+	function formatCloseDate(value: string | null | undefined) {
+		const timestamp = parseTimestamp(value);
+
+		if (timestamp === null) {
+			return "Date unavailable";
+		}
+
+		return new Intl.DateTimeFormat("en-US", {
+			month: "short",
+			day: "numeric",
+			year: "numeric",
+			timeZone: "UTC",
+		}).format(timestamp);
+	}
+
+	onMount(() => {
+		currentTime = Date.now();
+	});
 </script>
 
 <Card.Root class={`border-border/60 bg-card/88 shadow-[0_14px_40px_rgba(28,32,51,0.08)] ${className}`}>
@@ -52,13 +92,7 @@
 						{isResolved ? "Settled" : isClosed ? "Closed" : "Open"}
 					</Badge>
 					<Badge variant="outline">By {bet.createdBy}</Badge>
-					<Badge variant="outline">
-						{new Date(bet.closesAt).toLocaleDateString(undefined, {
-							month: "short",
-							day: "numeric",
-							year: "numeric"
-						})}
-					</Badge>
+					<Badge variant="outline">{formatCloseDate(bet.closesAt)}</Badge>
 				</div>
 				<Card.Title class="text-2xl leading-none font-black tracking-[-0.05em]">
 					{bet.title}
@@ -83,6 +117,10 @@
 			<div class="border border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">
 				Winner: <span class="font-semibold text-foreground">{winningOption?.name}</span>. Burned{" "}
 				{(bet.burnedOnSettlement ?? 0).toLocaleString()} tokens before payouts.
+			</div>
+		{:else if isGuest}
+			<div class="border border-dashed border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">
+				Read-only mode. Sign in to back a side, but you can inspect every market from here.
 			</div>
 		{:else if isCreator && !isClosed}
 			<div class="border border-dashed border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">
@@ -137,23 +175,29 @@
 						min="10"
 						step="10"
 						value={defaultAmount}
-						disabled={isClosed || isCreator || isResolved}
+						disabled={isGuest || isClosed || isCreator || isResolved}
 						class="sm:max-w-28"
 					/>
-					<Button
-						type="submit"
-						variant="outline"
-						disabled={isClosed || isCreator || isResolved}
-						class="w-full sm:w-auto"
-					>
-						{isResolved
-							? "Settled"
-							: isClosed
-								? "Closed"
-								: isCreator
-									? "Creators can't bet"
-									: "Back this side"}
-					</Button>
+					{#if isGuest}
+						<Button href={authHref} variant="outline" class="w-full sm:w-auto">
+							Sign in to bet
+						</Button>
+					{:else}
+						<Button
+							type="submit"
+							variant="outline"
+							disabled={isClosed || isCreator || isResolved}
+							class="w-full sm:w-auto"
+						>
+							{isResolved
+								? "Settled"
+								: isClosed
+									? "Closed"
+									: isCreator
+										? "Creators can't bet"
+										: "Back this side"}
+						</Button>
+					{/if}
 					{#if isCreator && isClosed && !isResolved}
 						<Button
 							type="button"

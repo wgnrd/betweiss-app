@@ -5,17 +5,16 @@
 	import './layout.css';
 	import favicon from '$lib/assets/favicon.svg';
 	import { Button } from '$lib/components/ui/button/index.js';
-	import { getCachedCurrentUser, getCurrentUser } from '$lib/backend.js';
+	import { getCurrentUser } from '$lib/backend.js';
 
 	let { children } = $props();
-	let viewer = $state(getCachedCurrentUser());
+	let viewer = $state<Awaited<ReturnType<typeof getCurrentUser>>>(null);
 
 	onMount(async () => {
 		if (!browser) {
 			return;
 		}
 
-		viewer = getCachedCurrentUser();
 		viewer = await getCurrentUser();
 	});
 </script>
