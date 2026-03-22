@@ -219,22 +219,16 @@ export function signOut() {
 
 export async function loadMarketState(): Promise<MarketState> {
 	const cachedState = getCachedMarketState();
-	if (!cachedState.isAuthenticated) {
-		return cachedState;
-	}
-
+	const baseState = createDefaultState();
 	const refreshedRecord = await refreshAuthRecord();
 	const authUser = getAuthUser(refreshedRecord) ?? getCachedCurrentUser();
-	if (!authUser) {
-		return createDefaultState();
-	}
 
 	try {
 		const [bets, options, wagers, userRecord] = await Promise.all([
 			pb.collection("bets").getFullList<BetRecord>(),
 			pb.collection("bet_options").getFullList<BetOptionRecord>(),
 			pb.collection("wagers").getFullList<WagerRecord>(),
-			pb.collection("users").getOne<PocketBaseUserRecord>(authUser.id),
+			authUser ? pb.collection("users").getOne<PocketBaseUserRecord>(authUser.id) : Promise.resolve(null),
 		]);
 
 		const mappedWagers = wagers.map(mapWager);
@@ -248,15 +242,16 @@ export async function loadMarketState(): Promise<MarketState> {
 		}
 
 		return {
-			isAuthenticated: true,
-			currentUserId: authUser.id,
-			currentUserName: authUser.displayName,
-			wallet: userRecord.wallet_balance ?? 0,
-			totalClaimed: userRecord.total_claimed ?? 0,
-			totalBurned: userRecord.total_burned ?? 0,
-			lastClaimDay: userRecord.last_claim_day ?? createDefaultState().lastClaimDay,
-			claimStreak: userRecord.claim_streak ?? 0,
-			bestClaimStreak: userRecord.best_claim_streak ?? 0,
+			...baseState,
+			isAuthenticated: Boolean(authUser),
+			currentUserId: authUser?.id ?? null,
+			currentUserName: authUser?.displayName ?? "",
+			wallet: userRecord?.wallet_balance ?? 0,
+			totalClaimed: userRecord?.total_claimed ?? 0,
+			totalBurned: userRecord?.total_burned ?? 0,
+			lastClaimDay: userRecord?.last_claim_day ?? baseState.lastClaimDay,
+			claimStreak: userRecord?.claim_streak ?? 0,
+			bestClaimStreak: userRecord?.best_claim_streak ?? 0,
 			bets: bets
 				.slice()
 				.sort((left, right) => new Date(right.created).getTime() - new Date(left.created).getTime())

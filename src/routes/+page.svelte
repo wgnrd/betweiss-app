@@ -335,11 +335,6 @@
 							with every wager. It feels like prediction-market energy without any real-money
 							weirdness.
 						</p>
-						{#if !market.isAuthenticated && loaded}
-							<p class="max-w-2xl text-sm leading-6 text-muted-foreground">
-								Sign in on the auth page to load your wallet, claim streak, and saved bets.
-							</p>
-						{/if}
 					</div>
 
 					<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

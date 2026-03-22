@@ -146,7 +146,7 @@
 						<Badge class="bg-[color:var(--chart-1)]/14 text-[color:var(--chart-1)] hover:bg-[color:var(--chart-1)]/14">
 							Bets overview
 						</Badge>
-						<Badge variant="outline">{market.isAuthenticated ? "Live board" : "Sign-in required"}</Badge>
+						<Badge variant="outline">{market.isAuthenticated ? "Live board" : "Read-only board"}</Badge>
 					</div>
 
 					<div class="space-y-4">
@@ -159,7 +159,7 @@
 						</p>
 						{#if !market.isAuthenticated && loaded}
 							<p class="max-w-2xl text-sm leading-6 text-muted-foreground">
-								Sign in on the auth page to load the live board and place wagers.
+								Sign in on the auth page to place wagers, claim tokens, and track your personal positions.
 							</p>
 						{/if}
 					</div>

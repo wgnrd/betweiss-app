@@ -113,7 +113,7 @@ migrate(
 						{ name: "bettor_id", type: "text", required: false, max: 32 },
 						{ name: "bettor_name", type: "text", required: true, max: 80 },
 						{ name: "amount", type: "number", required: true, min: 0 },
-						{ name: "is_seed", type: "bool", required: true },
+						{ name: "is_seed", type: "bool", required: false },
 					],
 					indexes: [
 						"CREATE INDEX idx_wagers_bet_id ON wagers (bet_id)",
