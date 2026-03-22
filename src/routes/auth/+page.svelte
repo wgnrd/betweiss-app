@@ -40,7 +40,7 @@
 
 	type ActivityItem = {
 		id: string;
-		type: "wager" | "market";
+		type: "wager" | "market" | "claim";
 		title: string;
 		detail: string;
 		amountLabel: string;
@@ -85,8 +85,7 @@
 		return new Intl.DateTimeFormat("en-US", {
 			month: "short",
 			day: "numeric",
-			hour: "2-digit",
-			minute: "2-digit",
+			year: "numeric",
 			timeZone: "UTC",
 		}).format(timestamp);
 	}
@@ -154,7 +153,7 @@
 				detail: `${bet.category} market created`,
 				amountLabel: `${bet.creatorSeedAmount.toLocaleString()} seed`,
 				status: bet.resolvedAt ? "Settled" : isClosed(bet.closesAt) ? "Awaiting settlement" : "Open",
-				createdAt: bet.createdAt ?? bet.closesAt ?? null,
+				createdAt: bet.createdAt ?? null,
 			});
 		}
 
@@ -176,6 +175,18 @@
 				amountLabel: `${entry.amount.toLocaleString()} tokens`,
 				status,
 				createdAt: entry.createdAt ?? entry.bet.createdAt ?? entry.bet.closesAt ?? null,
+			});
+		}
+
+		for (const claim of market.dailyClaims) {
+			activities.push({
+				id: `claim-${claim.id}`,
+				type: "claim",
+				title: "Daily drip",
+				detail: "Claimed daily drip",
+				amountLabel: `${claim.amount.toLocaleString()} tokens`,
+				status: "Claimed",
+				createdAt: claim.createdAt ?? claim.claimDay ?? null,
 			});
 		}
 
@@ -283,30 +294,31 @@
 							</div>
 							<div class="space-y-2">
 								<h1 class="text-4xl font-black tracking-[-0.06em] md:text-5xl">{viewer.displayName}</h1>
-								<p class="max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
-									Your account is live. This view tracks current bankroll, open exposure, recent bets, and the markets you have started.
-								</p>
+							<p class="max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
+								Your account is live. This view keeps the important signals upfront: bankroll, exposure, and what still needs your attention.
+							</p>
 							</div>
-							<div class="grid gap-3 text-sm md:grid-cols-2 xl:grid-cols-4">
-								<div class="border border-border/70 bg-background/60 p-4">
-									<div class="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Wallet</div>
-									<div class="mt-2 text-2xl font-black tracking-[-0.05em]">{viewer.walletBalance.toLocaleString()}</div>
-									<p class="mt-1 text-xs text-muted-foreground">Available tokens right now</p>
-								</div>
-								<div class="border border-border/70 bg-background/60 p-4">
-									<div class="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">At risk</div>
-									<div class="mt-2 text-2xl font-black tracking-[-0.05em]">{tokensAtRisk.toLocaleString()}</div>
-									<p class="mt-1 text-xs text-muted-foreground">Tokens committed in open markets</p>
-								</div>
-								<div class="border border-border/70 bg-background/60 p-4">
-									<div class="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Pending drip</div>
-									<div class="mt-2 text-2xl font-black tracking-[-0.05em]">{pendingDrip.toLocaleString()}</div>
-									<p class="mt-1 text-xs text-muted-foreground">Claimable from the daily faucet</p>
-								</div>
-								<div class="border border-border/70 bg-background/60 p-4">
-									<div class="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Best streak</div>
-									<div class="mt-2 text-2xl font-black tracking-[-0.05em]">{viewer.bestClaimStreak}</div>
-									<p class="mt-1 text-xs text-muted-foreground">Best daily-claim run to date</p>
+							<div class="border border-border/70 bg-linear-to-br from-background via-background to-accent/20 p-5 md:p-6">
+								<div class="flex flex-wrap items-end justify-between gap-4">
+									<div>
+										<div class="text-[10px] uppercase tracking-[0.28em] text-muted-foreground">Available balance</div>
+										<div class="mt-3 text-4xl font-black tracking-[-0.06em] md:text-5xl">{viewer.walletBalance.toLocaleString()}</div>
+										<p class="mt-2 text-sm text-muted-foreground">Tokens ready to deploy right now.</p>
+									</div>
+									<div class="min-w-[14rem] space-y-2 text-sm">
+										<div class="flex items-center justify-between border-b border-border/60 pb-2">
+											<span class="text-muted-foreground">Open exposure</span>
+											<span class="font-semibold">{tokensAtRisk.toLocaleString()}</span>
+										</div>
+										<div class="flex items-center justify-between border-b border-border/60 pb-2">
+											<span class="text-muted-foreground">Claimable drip</span>
+											<span class="font-semibold">{pendingDrip.toLocaleString()}</span>
+										</div>
+										<div class="flex items-center justify-between">
+											<span class="text-muted-foreground">Lifetime claimed</span>
+											<span class="font-semibold">{viewer.totalClaimed.toLocaleString()}</span>
+										</div>
+									</div>
 								</div>
 							</div>
 						</div>
@@ -319,22 +331,22 @@
 										You have joined {joinedBetCount} market{joinedBetCount === 1 ? "" : "s"}, created {createdBets.length} market{createdBets.length === 1 ? "" : "s"}, and logged {wagerEntries.length} wager{wagerEntries.length === 1 ? "" : "s"}.
 									</p>
 								</div>
-								<div class="grid gap-3 text-sm sm:grid-cols-2">
-									<div class="border border-border/70 bg-background/60 p-4">
-										<div class="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Open positions</div>
-										<div class="mt-2 text-xl font-black tracking-[-0.05em]">{openPositions.length}</div>
+								<div class="space-y-3 text-sm">
+									<div class="flex items-center justify-between border border-border/70 bg-background/60 px-4 py-3">
+										<span class="text-muted-foreground">Open positions</span>
+										<span class="text-lg font-black tracking-[-0.05em]">{openPositions.length}</span>
 									</div>
-									<div class="border border-border/70 bg-background/60 p-4">
-										<div class="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Locked positions</div>
-										<div class="mt-2 text-xl font-black tracking-[-0.05em]">{closedUnsettledPositions.length}</div>
+									<div class="flex items-center justify-between border border-border/70 bg-background/60 px-4 py-3">
+										<span class="text-muted-foreground">Awaiting settlement</span>
+										<span class="text-lg font-black tracking-[-0.05em]">{closedUnsettledPositions.length}</span>
 									</div>
-									<div class="border border-border/70 bg-background/60 p-4">
-										<div class="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Settled positions</div>
-										<div class="mt-2 text-xl font-black tracking-[-0.05em]">{settledPositions.length}</div>
+									<div class="flex items-center justify-between border border-border/70 bg-background/60 px-4 py-3">
+										<span class="text-muted-foreground">Settled positions</span>
+										<span class="text-lg font-black tracking-[-0.05em]">{settledPositions.length}</span>
 									</div>
-									<div class="border border-border/70 bg-background/60 p-4">
-										<div class="text-[10px] uppercase tracking-[0.24em] text-muted-foreground">Lifetime claimed</div>
-										<div class="mt-2 text-xl font-black tracking-[-0.05em]">{viewer.totalClaimed.toLocaleString()}</div>
+									<div class="flex items-center justify-between border border-border/70 bg-background/60 px-4 py-3">
+										<span class="text-muted-foreground">Best claim streak</span>
+										<span class="text-lg font-black tracking-[-0.05em]">{viewer.bestClaimStreak}</span>
 									</div>
 								</div>
 							</div>

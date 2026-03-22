@@ -14,6 +14,7 @@ routerAdd(
 				const user = txApp.findRecordById("users", auth.id);
 				const dailyClaims = txApp.findCollectionByNameOrId("daily_claims");
 				const today = new Date().toISOString().slice(0, 10);
+				const claimedAt = new Date().toISOString();
 				const existing = txApp.findRecordsByFilter(
 					"daily_claims",
 					`user_id = "${user.id}" && claim_day = "${today}"`,
@@ -44,6 +45,7 @@ routerAdd(
 				claim.set("user_id", user.id);
 				claim.set("claim_day", today);
 				claim.set("amount", dailyDrip);
+				claim.set("created_at", claimedAt);
 				txApp.save(claim);
 			});
 
@@ -154,6 +156,7 @@ routerAdd(
 			e.app.runInTransaction((txApp) => {
 				const user = txApp.findRecordById("users", auth.id);
 				const balance = user.getInt("wallet_balance");
+				const createdAt = new Date().toISOString();
 
 				if (seedAmount > balance) {
 					throw new BadRequestError("Not enough wallet balance for that starter pot.");
@@ -177,6 +180,7 @@ routerAdd(
 					"creator_name",
 					user.getString("display_name") || user.getString("email").split("@")[0] || "Player",
 				);
+				bet.set("created_at", createdAt);
 				bet.set("close_time", new Date(`${closeDate}T18:00:00.000Z`).toISOString());
 				bet.set("creator_seed_amount", seedAmount);
 				bet.set("burned_on_settlement", 0);
@@ -204,6 +208,7 @@ routerAdd(
 					wager.set("option_id", firstOption.id);
 					wager.set("bettor_name", "Market seed");
 					wager.set("amount", firstSeed);
+					wager.set("created_at", createdAt);
 					wager.set("is_seed", true);
 					txApp.save(wager);
 				}
@@ -214,6 +219,7 @@ routerAdd(
 					wager.set("option_id", secondOption.id);
 					wager.set("bettor_name", "Market seed");
 					wager.set("amount", secondSeed);
+					wager.set("created_at", createdAt);
 					wager.set("is_seed", true);
 					txApp.save(wager);
 				}
@@ -281,6 +287,7 @@ routerAdd(
 				const bet = txApp.findRecordById("bets", betId);
 				const option = txApp.findRecordById("bet_options", optionId);
 				const balance = user.getInt("wallet_balance");
+				const createdAt = new Date().toISOString();
 
 				if (option.getString("bet_id") !== bet.id) {
 					throw new BadRequestError("That option does not belong to this bet.");
@@ -319,6 +326,7 @@ routerAdd(
 					user.getString("display_name") || user.getString("email").split("@")[0] || "Player",
 				);
 				wager.set("amount", amount);
+				wager.set("created_at", createdAt);
 				wager.set("is_seed", false);
 				txApp.save(wager);
 

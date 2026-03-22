@@ -7,6 +7,13 @@ export type Wager = {
 	isSeed: boolean;
 };
 
+export type DailyClaim = {
+	id: string;
+	amount: number;
+	claimDay: string;
+	createdAt: string;
+};
+
 export type Outcome = {
 	id: string;
 	name: string;
@@ -44,6 +51,7 @@ export type MarketState = {
 	lastClaimDay: string;
 	claimStreak: number;
 	bestClaimStreak: number;
+	dailyClaims: DailyClaim[];
 	bets: Bet[];
 };
 
@@ -103,6 +111,7 @@ export function createDefaultState(): MarketState {
 		lastClaimDay: getDayStamp(addDays(new Date(), -1)),
 		claimStreak: 0,
 		bestClaimStreak: 0,
+		dailyClaims: [],
 		bets: [],
 	};
 }

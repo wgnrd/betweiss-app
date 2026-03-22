@@ -5,6 +5,7 @@ import {
 	STARTING_BALANCE,
 	type AuthUser,
 	type Bet,
+	type DailyClaim,
 	type CreateBetInput,
 	type MarketState,
 	type Outcome,
@@ -20,6 +21,7 @@ type BetRecord = RecordModel & {
 	description: string;
 	creator_id: string;
 	creator_name?: string;
+	created_at?: string;
 	close_time: string;
 	creator_seed_amount?: number;
 	resolved_option?: string;
@@ -42,8 +44,16 @@ type WagerRecord = RecordModel & {
 	option_id: string;
 	bettor_id?: string;
 	bettor_name?: string;
+	created_at?: string;
 	amount: number;
 	is_seed?: boolean;
+};
+
+type DailyClaimRecord = RecordModel & {
+	user_id: string;
+	claim_day: string;
+	created_at?: string;
+	amount: number;
 };
 
 type ActionResponse = {
@@ -95,8 +105,17 @@ function mapWager(record: WagerRecord): Wager {
 		amount: record.amount,
 		bettorId: record.bettor_id || null,
 		by: record.is_seed ? MARKET_SEED_NAME : record.bettor_name?.trim() || "Player",
-		createdAt: record.created,
+		createdAt: record.created_at || "",
 		isSeed: Boolean(record.is_seed),
+	};
+}
+
+function mapDailyClaim(record: DailyClaimRecord): DailyClaim {
+	return {
+		id: record.id,
+		amount: record.amount,
+		claimDay: record.claim_day,
+		createdAt: record.created_at || "",
 	};
 }
 
@@ -119,7 +138,7 @@ function mapBet(
 		title: record.title,
 		category: record.category,
 		description: record.description,
-		createdAt: record.created,
+		createdAt: record.created_at || "",
 		creatorId: record.creator_id,
 		createdBy: record.creator_name?.trim() || "Player",
 		creatorSeedAmount: record.creator_seed_amount ?? 0,
@@ -224,10 +243,11 @@ export async function loadMarketState(): Promise<MarketState> {
 	const authUser = getAuthUser(refreshedRecord) ?? getCachedCurrentUser();
 
 	try {
-		const [bets, options, wagers, userRecord] = await Promise.all([
+		const [bets, options, wagers, dailyClaims, userRecord] = await Promise.all([
 			pb.collection("bets").getFullList<BetRecord>(),
 			pb.collection("bet_options").getFullList<BetOptionRecord>(),
 			pb.collection("wagers").getFullList<WagerRecord>(),
+			authUser ? pb.collection("daily_claims").getFullList<DailyClaimRecord>() : Promise.resolve([]),
 			authUser ? pb.collection("users").getOne<PocketBaseUserRecord>(authUser.id) : Promise.resolve(null),
 		]);
 
@@ -252,6 +272,10 @@ export async function loadMarketState(): Promise<MarketState> {
 			lastClaimDay: userRecord?.last_claim_day ?? baseState.lastClaimDay,
 			claimStreak: userRecord?.claim_streak ?? 0,
 			bestClaimStreak: userRecord?.best_claim_streak ?? 0,
+			dailyClaims: dailyClaims
+				.slice()
+				.sort((left, right) => new Date(right.created).getTime() - new Date(left.created).getTime())
+				.map(mapDailyClaim),
 			bets: bets
 				.slice()
 				.sort((left, right) => new Date(right.created).getTime() - new Date(left.created).getTime())
