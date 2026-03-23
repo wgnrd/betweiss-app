@@ -72,6 +72,7 @@ This stack:
 - serves it through nginx
 - runs PocketBase in the same Coolify application
 - proxies `/api`, `/_/`, and `/pb_public` from nginx to PocketBase
+- can be locked down to specific client IPs in `docker/nginx.conf`
 
 That means you can use a single public domain for both the UI and PocketBase API/admin.
 
@@ -81,5 +82,7 @@ After creating the app in Coolify:
 2. attach your public domain to the `frontend` service
 3. keep the `pocketbase` service internal only
 4. add your Git webhook in Coolify so pushes trigger redeploys
+
+The included nginx config currently allows only `203.0.113.10` and `203.0.113.11`. All other client IPs receive `403 Forbidden`.
 
 The frontend will use `PUBLIC_POCKETBASE_URL` if you set it, otherwise it will default to the same origin as the site.
