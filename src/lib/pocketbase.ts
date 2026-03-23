@@ -1,7 +1,25 @@
 import { browser } from "$app/environment";
 import PocketBase, { ClientResponseError } from "pocketbase";
 
-const baseUrl = import.meta.env.PUBLIC_POCKETBASE_URL || (browser ? window.location.origin : "http://127.0.0.1:8090");
+const localPocketBaseUrl = "http://127.0.0.1:8090";
+
+function getDefaultBaseUrl() {
+	if (!browser) {
+		return localPocketBaseUrl;
+	}
+
+	const { hostname, origin, port, protocol } = window.location;
+	const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
+	const isDefaultHttpPort = (protocol === "http:" && (port === "" || port === "80")) || (protocol === "https:" && (port === "" || port === "443"));
+
+	if (isLocalhost && !isDefaultHttpPort) {
+		return localPocketBaseUrl;
+	}
+
+	return origin;
+}
+
+const baseUrl = import.meta.env.PUBLIC_POCKETBASE_URL || getDefaultBaseUrl();
 
 export const pb = new PocketBase(baseUrl);
 
