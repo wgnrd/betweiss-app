@@ -119,6 +119,41 @@ function mapDailyClaim(record: DailyClaimRecord): DailyClaim {
 	};
 }
 
+function parseTimestamp(value: string | null | undefined) {
+	if (!value) {
+		return 0;
+	}
+
+	const timestamp = Date.parse(value);
+	return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+function mergeWagers(wagers: Wager[]) {
+	const grouped = new Map<string, Wager>();
+
+	for (const wager of wagers) {
+		const key = wager.isSeed
+			? `seed:${wager.id}`
+			: wager.bettorId
+				? `bettor:${wager.bettorId}`
+				: `wager:${wager.id}`;
+		const current = grouped.get(key);
+
+		if (!current) {
+			grouped.set(key, { ...wager });
+			continue;
+		}
+
+		current.amount += wager.amount;
+		if (parseTimestamp(wager.createdAt) >= parseTimestamp(current.createdAt)) {
+			current.createdAt = wager.createdAt;
+			current.id = wager.id;
+		}
+	}
+
+	return [...grouped.values()];
+}
+
 function mapBet(
 	record: BetRecord,
 	options: BetOptionRecord[],
@@ -251,14 +286,16 @@ export async function loadMarketState(): Promise<MarketState> {
 			authUser ? pb.collection("users").getOne<PocketBaseUserRecord>(authUser.id) : Promise.resolve(null),
 		]);
 
-		const mappedWagers = wagers.map(mapWager);
 		const wagersByOptionId = new Map<string, Wager[]>();
 
-		for (let index = 0; index < wagers.length; index += 1) {
-			const record = wagers[index];
+		for (const record of wagers) {
 			const current = wagersByOptionId.get(record.option_id) ?? [];
-			current.push(mappedWagers[index]);
+			current.push(mapWager(record));
 			wagersByOptionId.set(record.option_id, current);
+		}
+
+		for (const [optionId, optionWagers] of wagersByOptionId) {
+			wagersByOptionId.set(optionId, mergeWagers(optionWagers));
 		}
 
 		return {

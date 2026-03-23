@@ -146,6 +146,22 @@ export function getTotalPool(bet: Bet) {
 	return bet.options.reduce((sum, option) => sum + option.total, 0);
 }
 
+function getCommunityWagerKey(wager: Wager) {
+	if (wager.isSeed) {
+		return `seed:${wager.id}`;
+	}
+
+	return wager.bettorId ? `bettor:${wager.bettorId}` : `wager:${wager.id}`;
+}
+
+export function countWagersForOption(option: Outcome) {
+	return new Set(option.wagers.map(getCommunityWagerKey)).size;
+}
+
+export function countWagersForBet(bet: Bet) {
+	return bet.options.reduce((sum, option) => sum + countWagersForOption(option), 0);
+}
+
 export function getCreatorRewardTotal(bet: Bet) {
 	return (
 		(bet.creationBonusAwarded ? CREATION_BONUS : 0) +
@@ -161,10 +177,12 @@ export function getCreatorNetPosition(bet: Bet) {
 
 export function countCommunityWagers(bet: Bet) {
 	return bet.options.reduce((sum, option) => {
-		return (
-			sum +
-			option.wagers.filter((wager) => !wager.isSeed && wager.bettorId !== bet.creatorId).length
+		const uniqueWagers = new Set(
+			option.wagers
+				.filter((wager) => !wager.isSeed && wager.bettorId !== bet.creatorId)
+				.map(getCommunityWagerKey),
 		);
+		return sum + uniqueWagers.size;
 	}, 0);
 }
 

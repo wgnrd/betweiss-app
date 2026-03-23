@@ -310,7 +310,14 @@ routerAdd(
 				}
 
 				const wagers = txApp.findCollectionByNameOrId("wagers");
-				const wager = new Record(wagers);
+				const existingWagers = txApp.findRecordsByFilter(
+					"wagers",
+					`bet_id = "${bet.id}" && option_id = "${option.id}" && bettor_id = "${user.id}" && is_seed = false`,
+					"",
+					1,
+					0,
+				);
+				const wager = existingWagers[0] ?? new Record(wagers);
 
 				user.set("wallet_balance", balance - amount);
 				txApp.save(user);
@@ -325,7 +332,7 @@ routerAdd(
 					"bettor_name",
 					user.getString("display_name") || user.getString("email").split("@")[0] || "Player",
 				);
-				wager.set("amount", amount);
+				wager.set("amount", wager.getInt("amount") + amount);
 				wager.set("created_at", createdAt);
 				wager.set("is_seed", false);
 				txApp.save(wager);
