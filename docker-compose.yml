@@ -5,6 +5,12 @@ services:
       dockerfile: pocketbase/Dockerfile
       args:
         PB_VERSION: 0.35.1
+    command:
+      - /bin/sh
+      - -c
+      - /pb/pocketbase migrate up && exec /pb/pocketbase serve --http=0.0.0.0:8090
+    ports:
+      - "8090:8090"
     expose:
       - "8090"
     volumes:

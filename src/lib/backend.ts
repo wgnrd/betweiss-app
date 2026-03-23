@@ -8,6 +8,7 @@ import {
 	type DailyClaim,
 	type CreateBetInput,
 	type MarketState,
+	type MonthlyLeaderboard,
 	type Outcome,
 	type Wager,
 	createDefaultState,
@@ -324,4 +325,16 @@ export async function settleBet(betId: string, optionId: string) {
 		betId,
 		optionId,
 	});
+}
+
+export async function loadMonthlyLeaderboard() {
+	requireAuthUser();
+
+	try {
+		return await pb.send<MonthlyLeaderboard>("/api/betweiss/leaderboard/monthly", {
+			method: "GET",
+		});
+	} catch (error) {
+		throw new Error(mapPocketBaseError(error));
+	}
 }

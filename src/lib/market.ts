@@ -77,6 +77,21 @@ export type AuthUser = {
 	bestClaimStreak: number;
 };
 
+export type MonthlyLeaderboardEntry = {
+	userId: string;
+	displayName: string;
+	totalEarned: number;
+	dailyClaims: number;
+	rewardsAndRefunds: number;
+	winnings: number;
+};
+
+export type MonthlyLeaderboard = {
+	monthStart: string;
+	monthEnd: string;
+	entries: MonthlyLeaderboardEntry[];
+};
+
 export const DAILY_DRIP = 150;
 export const STARTING_BALANCE = 600;
 export const BURN_RATE = 0.1;

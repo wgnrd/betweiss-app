@@ -35,6 +35,8 @@ docker compose up --build pocketbase
 
 PocketBase will be available at [http://127.0.0.1:8090](http://127.0.0.1:8090) and the admin UI at [http://127.0.0.1:8090/_/](http://127.0.0.1:8090/_/).
 
+The local Docker Compose file now publishes port `8090` to your host and runs `migrate up` before starting PocketBase, so the frontend can talk to the backend immediately.
+
 The Docker setup:
 
 - persists data in `./pocketbase/pb_data`

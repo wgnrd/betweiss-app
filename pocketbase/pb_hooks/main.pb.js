@@ -67,6 +67,213 @@ routerAdd(
 );
 
 routerAdd(
+	"GET",
+	"/api/betweiss/leaderboard/monthly",
+	(e) => {
+		try {
+			const auth = e.auth;
+
+			if (!auth) {
+				throw new UnauthorizedError("Sign in first.");
+			}
+
+			const now = new Date();
+			const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
+			const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0));
+			const parseDate = (value) => {
+				if (!value) {
+					return null;
+				}
+
+				const parsed = new Date(value);
+				return Number.isNaN(parsed.getTime()) ? null : parsed;
+			};
+			const isWithinWindow = (value) => {
+				const parsed = parseDate(value);
+
+				if (!parsed) {
+					return false;
+				}
+
+				const time = parsed.getTime();
+				return time >= monthStart.getTime() && time < monthEnd.getTime();
+			};
+			const getRecordDisplayName = (record) => {
+				const displayName = record.getString("display_name");
+				if (displayName) {
+					return displayName;
+				}
+
+				const email = record.getString("email");
+				return email ? email.split("@")[0] : "Player";
+			};
+			const getLeaderboardBucket = (buckets, userId, displayName) => {
+				let bucket = buckets[userId];
+
+				if (!bucket) {
+					bucket = {
+						userId,
+						displayName,
+						totalEarned: 0,
+						dailyClaims: 0,
+						rewardsAndRefunds: 0,
+						winnings: 0,
+					};
+					buckets[userId] = bucket;
+				}
+
+				return bucket;
+			};
+
+			const users = e.app.findRecordsByFilter("users", "", "", 500, 0);
+			const bets = e.app.findRecordsByFilter("bets", "", "", 1000, 0);
+			const options = e.app.findRecordsByFilter("bet_options", "", "", 2000, 0);
+			const wagers = e.app.findRecordsByFilter("wagers", "", "", 5000, 0);
+			const dailyClaims = e.app.findRecordsByFilter("daily_claims", "", "", 5000, 0);
+			const buckets = {};
+			const optionsByBetId = {};
+			const wagersByBetId = {};
+
+			for (const user of users) {
+				getLeaderboardBucket(buckets, user.id, getRecordDisplayName(user));
+			}
+
+			for (const option of options) {
+				const betId = option.getString("bet_id");
+				if (!optionsByBetId[betId]) {
+					optionsByBetId[betId] = [];
+				}
+
+				optionsByBetId[betId].push(option);
+			}
+
+			for (const wager of wagers) {
+				const betId = wager.getString("bet_id");
+				if (!wagersByBetId[betId]) {
+					wagersByBetId[betId] = [];
+				}
+
+				wagersByBetId[betId].push(wager);
+			}
+
+			for (const claim of dailyClaims) {
+				if (!isWithinWindow(claim.getString("created_at") || claim.created)) {
+					continue;
+				}
+
+				const userId = claim.getString("user_id");
+				if (!userId || !buckets[userId]) {
+					continue;
+				}
+
+				const bucket = buckets[userId];
+				const amount = claim.getInt("amount");
+				bucket.dailyClaims += amount;
+				bucket.totalEarned += amount;
+			}
+
+			for (const bet of bets) {
+				const creatorId = bet.getString("creator_id");
+				if (!creatorId || !buckets[creatorId]) {
+					continue;
+				}
+
+				const creatorBucket = buckets[creatorId];
+				const betWagers = wagersByBetId[bet.id] || [];
+				const betOptions = optionsByBetId[bet.id] || [];
+
+				if (bet.getBool("creation_bonus_awarded") && isWithinWindow(bet.getString("created_at") || bet.created)) {
+					creatorBucket.rewardsAndRefunds += 20;
+					creatorBucket.totalEarned += 20;
+				}
+
+				if (bet.getBool("engagement_bonus_awarded")) {
+					const communityWagers = betWagers
+						.filter((wager) => !wager.getBool("is_seed") && wager.getString("bettor_id") !== creatorId)
+						.sort((left, right) => {
+							return new Date(left.getString("created_at") || left.created).getTime() - new Date(right.getString("created_at") || right.created).getTime();
+						});
+
+					if (communityWagers.length >= 3) {
+						const unlockWager = communityWagers[2];
+						if (isWithinWindow(unlockWager.getString("created_at") || unlockWager.created)) {
+							creatorBucket.rewardsAndRefunds += 40;
+							creatorBucket.totalEarned += 40;
+						}
+					}
+				}
+
+				if (isWithinWindow(bet.getString("resolved_at"))) {
+					if (bet.getBool("settlement_bonus_awarded")) {
+						creatorBucket.rewardsAndRefunds += 15;
+						creatorBucket.totalEarned += 15;
+					}
+
+					if (bet.getBool("seed_refund_awarded")) {
+						const refund = bet.getInt("creator_seed_amount");
+						creatorBucket.rewardsAndRefunds += refund;
+						creatorBucket.totalEarned += refund;
+					}
+
+					const resolvedOptionId = bet.getString("resolved_option");
+					const totalPool = betOptions.reduce((sum, option) => sum + option.getInt("total_staked"), 0);
+					const burned = Math.round(totalPool * 0.1);
+					const distributable = totalPool - burned;
+					const winningWagers = betWagers.filter((wager) => {
+						return (
+							!wager.getBool("is_seed") &&
+							wager.getString("option_id") === resolvedOptionId &&
+							Boolean(wager.getString("bettor_id"))
+						);
+					});
+					const totalWinningStake = winningWagers.reduce((sum, wager) => sum + wager.getInt("amount"), 0);
+
+					for (const wager of winningWagers) {
+						const bettorId = wager.getString("bettor_id");
+						if (!bettorId || !buckets[bettorId]) {
+							continue;
+						}
+
+						const payout =
+							totalWinningStake > 0
+								? Math.round((wager.getInt("amount") / totalWinningStake) * distributable)
+								: 0;
+
+						buckets[bettorId].winnings += payout;
+						buckets[bettorId].totalEarned += payout;
+					}
+				}
+			}
+
+			const entries = Object.values(buckets)
+				.sort((left, right) => {
+					if (right.totalEarned !== left.totalEarned) {
+						return right.totalEarned - left.totalEarned;
+					}
+
+					return left.displayName.localeCompare(right.displayName);
+				});
+
+			return e.json(200, {
+				monthStart: monthStart.toISOString(),
+				monthEnd: monthEnd.toISOString(),
+				entries,
+			});
+		} catch (error) {
+			console.log("[betweiss] monthly leaderboard failed:", error);
+			if (error && typeof error === "object" && "status" in error && "message" in error) {
+				throw error;
+			}
+
+			throw new BadRequestError(
+				error instanceof Error ? error.message : "Something went wrong while processing your request.",
+			);
+		}
+	},
+	$apis.requireAuth(),
+);
+
+routerAdd(
 	"POST",
 	"/api/betweiss/create-bet",
 	(e) => {

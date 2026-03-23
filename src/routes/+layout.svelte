@@ -48,6 +48,13 @@
 					<Button href="/my-bets" variant={page.url.pathname === '/my-bets' ? 'default' : 'outline'} size="sm">
 						My bets
 					</Button>
+					<Button
+						href="/leaderboard"
+						variant={page.url.pathname === '/leaderboard' ? 'default' : 'outline'}
+						size="sm"
+					>
+						Leaderboard
+					</Button>
 				{/if}
 				<Button href="/bets" variant={page.url.pathname === '/bets' ? 'default' : 'outline'} size="sm">
 					All bets
