@@ -16,6 +16,8 @@
 	let loaded = $state(false);
 	let errorMessage = $state("");
 	let leaderboard = $state<MonthlyLeaderboard | null>(null);
+	let now = $state(Date.now());
+	let countdownInterval: number | undefined;
 
 	const monthLabel = $derived.by(() => {
 		if (!leaderboard) {
@@ -30,6 +32,31 @@
 	});
 	let entries = $derived(leaderboard?.entries ?? []);
 	let topThree = $derived(entries.slice(0, 3));
+	let timeRemainingLabel = $derived.by(() => {
+		if (!leaderboard) {
+			return "";
+		}
+
+		const remainingMs = new Date(leaderboard.monthEnd).getTime() - now;
+		if (remainingMs <= 0) {
+			return "Reset imminent";
+		}
+
+		const totalMinutes = Math.floor(remainingMs / 60_000);
+		const days = Math.floor(totalMinutes / 1_440);
+		const hours = Math.floor((totalMinutes % 1_440) / 60);
+		const minutes = totalMinutes % 60;
+
+		if (days > 0) {
+			return `${days}d ${hours}h ${minutes}m left`;
+		}
+
+		if (hours > 0) {
+			return `${hours}h ${minutes}m left`;
+		}
+
+		return `${minutes}m left`;
+	});
 	let currentViewerRank = $derived.by(() => {
 		const viewerId = viewer?.id;
 
@@ -50,6 +77,10 @@
 	});
 
 	onMount(() => {
+		countdownInterval = window.setInterval(() => {
+			now = Date.now();
+		}, 1_000);
+
 		const removeAuthListener = pb.authStore.onChange(() => {
 			viewer = getCachedCurrentUser();
 
@@ -66,6 +97,7 @@
 		void refreshLeaderboard();
 
 		return () => {
+			window.clearInterval(countdownInterval);
 			removeAuthListener();
 		};
 	});
@@ -122,11 +154,21 @@
 
 					<div class="space-y-4">
 						<h1 class="max-w-4xl text-4xl leading-none font-black tracking-[-0.06em] md:text-6xl">
-							Who earned the most tokens in {monthLabel || "the current month"}?
+							Who earns the most tokens in {monthLabel || "the current month"}?
 						</h1>
 						<p class="max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
 							The board counts daily drips, resolved-market winnings, and creator rewards plus refunds.
 						</p>
+						{#if viewer && timeRemainingLabel}
+							<p class="max-w-2xl text-sm leading-6 text-muted-foreground">
+								This monthly board resets when the clock runs out: {timeRemainingLabel}.
+							</p>
+						{/if}
+						{#if viewer}
+							<div>
+								<Button href="/leaderboard/history" variant="outline" size="sm">Past monthly standings</Button>
+							</div>
+						{/if}
 						{#if !viewer}
 							<p class="max-w-2xl text-sm leading-6 text-muted-foreground">
 								Sign in to unlock the leaderboard and compare your month against the rest of the room.

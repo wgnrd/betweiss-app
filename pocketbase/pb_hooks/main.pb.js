@@ -77,9 +77,25 @@ routerAdd(
 				throw new UnauthorizedError("Sign in first.");
 			}
 
+			const monthParam = String(e.requestInfo().query.month || "").trim();
 			const now = new Date();
-			const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0));
-			const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1, 0, 0, 0, 0));
+			const currentMonthKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+			const selectedMonthKey = monthParam || currentMonthKey;
+			const monthMatch = /^(\d{4})-(\d{2})$/.exec(selectedMonthKey);
+
+			if (!monthMatch) {
+				throw new BadRequestError("Month must use YYYY-MM.");
+			}
+
+			const monthYear = Number(monthMatch[1]);
+			const monthIndex = Number(monthMatch[2]) - 1;
+
+			if (monthIndex < 0 || monthIndex > 11) {
+				throw new BadRequestError("Month must use YYYY-MM.");
+			}
+
+			const monthStart = new Date(Date.UTC(monthYear, monthIndex, 1, 0, 0, 0, 0));
+			const monthEnd = new Date(Date.UTC(monthYear, monthIndex + 1, 1, 0, 0, 0, 0));
 			const parseDate = (value) => {
 				if (!value) {
 					return null;
@@ -274,6 +290,104 @@ routerAdd(
 );
 
 routerAdd(
+	"GET",
+	"/api/betweiss/leaderboard/months",
+	(e) => {
+		try {
+			const auth = e.auth;
+
+			if (!auth) {
+				throw new UnauthorizedError("Sign in first.");
+			}
+
+			const monthMap = {};
+			const now = new Date();
+			const currentMonthKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+			const monthNames = [
+				"January",
+				"February",
+				"March",
+				"April",
+				"May",
+				"June",
+				"July",
+				"August",
+				"September",
+				"October",
+				"November",
+				"December",
+			];
+			const getMonthKey = (value) => {
+				if (!value) {
+					return "";
+				}
+
+				const parsed = new Date(value);
+				if (Number.isNaN(parsed.getTime())) {
+					return "";
+				}
+
+				return `${parsed.getUTCFullYear()}-${String(parsed.getUTCMonth() + 1).padStart(2, "0")}`;
+			};
+			const getMonthLabel = (monthKey) => {
+				const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
+				if (!match) {
+					return monthKey;
+				}
+
+				const year = Number(match[1]);
+				const monthIndex = Number(match[2]) - 1;
+				return `${monthNames[monthIndex]} ${year}`;
+			};
+			const addMonth = (value) => {
+				const monthKey = getMonthKey(value);
+				if (!monthKey || monthKey === currentMonthKey) {
+					return;
+				}
+
+				monthMap[monthKey] = true;
+			};
+
+			const bets = e.app.findRecordsByFilter("bets", "", "", 1000, 0);
+			const wagers = e.app.findRecordsByFilter("wagers", "", "", 5000, 0);
+			const dailyClaims = e.app.findRecordsByFilter("daily_claims", "", "", 5000, 0);
+
+			for (const claim of dailyClaims) {
+				addMonth(claim.getString("created_at") || claim.created);
+			}
+
+			for (const wager of wagers) {
+				addMonth(wager.getString("created_at") || wager.created);
+			}
+
+			for (const bet of bets) {
+				addMonth(bet.getString("created_at") || bet.created);
+				addMonth(bet.getString("resolved_at"));
+			}
+
+			const months = Object.keys(monthMap)
+				.sort((left, right) => right.localeCompare(left))
+				.map((value) => ({
+					value,
+					label: getMonthLabel(value),
+				}));
+
+			return e.json(200, months);
+		} catch (error) {
+			console.log("[betweiss] leaderboard months failed:", error);
+			if (error && typeof error === "object" && "status" in error && "message" in error) {
+				throw error;
+			}
+
+			throw new BadRequestError(
+				error instanceof Error ? error.message : "Something went wrong while processing your request.",
+			);
+		}
+	},
+	$apis.requireAuth(),
+);
+
+routerAdd(
 	"POST",
 	"/api/betweiss/create-bet",
 	(e) => {
@@ -354,6 +468,10 @@ routerAdd(
 
 			if (!Number.isFinite(seedAmount) || seedAmount < 0 || !Number.isInteger(seedAmount)) {
 				throw new BadRequestError("Seed amount must be a whole number.");
+			}
+
+			if (seedAmount < 50) {
+				throw new BadRequestError("Starter pot must be at least 50 tokens.");
 			}
 
 			if (optionA.toLowerCase() === optionB.toLowerCase()) {

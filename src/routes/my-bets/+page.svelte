@@ -19,7 +19,6 @@
 		SETTLEMENT_BONUS,
 		countCommunityWagers,
 		getCreatorNetPosition,
-		getCreatorRewardTotal,
 		getEngagementProgress,
 		getTotalPool
 	} from "$lib/market.js";
@@ -42,7 +41,6 @@
 	);
 	let settled = $derived(myBets.filter((bet) => Boolean(bet.resolvedAt)));
 	let totalManagedPool = $derived(myBets.reduce((sum, bet) => sum + getTotalPool(bet), 0));
-	let totalCreatorRewards = $derived(myBets.reduce((sum, bet) => sum + getCreatorRewardTotal(bet), 0));
 	let totalNetPosition = $derived(myBets.reduce((sum, bet) => sum + getCreatorNetPosition(bet), 0));
 
 	onMount(() => {
@@ -204,15 +202,6 @@
 				<Card.Root class="border-border/60 bg-card/88 sm:col-span-3 xl:col-span-1">
 					<Card.Content class="flex items-start justify-between p-5">
 						<div class="space-y-2">
-							<p class="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">Rewards earned</p>
-							<p class="text-3xl font-black tracking-[-0.05em]">{totalCreatorRewards.toLocaleString()}</p>
-						</div>
-						<Trophy size={20} />
-					</Card.Content>
-				</Card.Root>
-				<Card.Root class="border-border/60 bg-card/88 sm:col-span-3 xl:col-span-1">
-					<Card.Content class="flex items-start justify-between p-5">
-						<div class="space-y-2">
 							<p class="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">Net creator gain</p>
 							<p class="text-3xl font-black tracking-[-0.05em]">{totalNetPosition.toLocaleString()}</p>
 						</div>
@@ -245,10 +234,6 @@
 										onResolve={handleSettleBet}
 									/>
 									<div class="grid gap-2 border border-border bg-background/70 p-3 text-xs text-muted-foreground">
-										<p>
-											Rewards earned here: {getCreatorRewardTotal(bet).toLocaleString()} tokens.
-											Net position: {getCreatorNetPosition(bet).toLocaleString()}.
-										</p>
 										<p>
 											Engagement progress: {getEngagementProgress(bet)}/{ENGAGEMENT_WAGER_TARGET}
 											outside wagers.
@@ -284,10 +269,6 @@
 									/>
 									<div class="grid gap-2 border border-border bg-background/70 p-3 text-xs text-muted-foreground">
 										<p>
-											Rewards earned here: {getCreatorRewardTotal(bet).toLocaleString()} tokens.
-											Net position: {getCreatorNetPosition(bet).toLocaleString()}.
-										</p>
-										<p>
 											Engagement progress: {getEngagementProgress(bet)}/{ENGAGEMENT_WAGER_TARGET}
 											outside wagers.
 										</p>
@@ -321,10 +302,6 @@
 										onResolve={handleSettleBet}
 									/>
 									<div class="grid gap-2 border border-border bg-background/70 p-3 text-xs text-muted-foreground">
-										<p>
-											Rewards earned here: {getCreatorRewardTotal(bet).toLocaleString()} tokens.
-											Net position: {getCreatorNetPosition(bet).toLocaleString()}.
-										</p>
 										<p>
 											Engagement progress: {countCommunityWagers(bet)}/{ENGAGEMENT_WAGER_TARGET}
 											outside wagers.
