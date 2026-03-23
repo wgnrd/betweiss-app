@@ -1,0 +1,29 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    depends_on:
+      - pocketbase
+    ports:
+      - "80:80"
+    restart: unless-stopped
+
+  pocketbase:
+    build:
+      context: .
+      dockerfile: pocketbase/Dockerfile
+      args:
+        PB_VERSION: 0.35.1
+    command:
+      - /bin/sh
+      - -c
+      - /pb/pocketbase migrate up && exec /pb/pocketbase serve --http=0.0.0.0:8090
+    expose:
+      - "8090"
+    volumes:
+      - pocketbase_data:/pb/pb_data
+    restart: unless-stopped
+
+volumes:
+  pocketbase_data:

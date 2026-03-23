@@ -1,8 +1,7 @@
 node_modules
 .svelte-kit
 build
-.pnpm-store
 .git
-coverage
-*.log
-pb_data
+.DS_Store
+docker-compose.yml
+pocketbase/pb_data

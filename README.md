@@ -61,3 +61,25 @@ Frontend integration currently passes:
 ```sh
 pnpm check
 ```
+
+## Coolify
+
+For a one-go Coolify deployment, use [`docker-compose.coolify.yml`](./docker-compose.coolify.yml) as a Docker Compose application from your private Git repo.
+
+This stack:
+
+- builds the SvelteKit frontend as a static site
+- serves it through nginx
+- runs PocketBase in the same Coolify application
+- proxies `/api`, `/_/`, and `/pb_public` from nginx to PocketBase
+
+That means you can use a single public domain for both the UI and PocketBase API/admin.
+
+After creating the app in Coolify:
+
+1. choose the repository and set the compose file path to `docker-compose.coolify.yml`
+2. attach your public domain to the `frontend` service
+3. keep the `pocketbase` service internal only
+4. add your Git webhook in Coolify so pushes trigger redeploys
+
+The frontend will use `PUBLIC_POCKETBASE_URL` if you set it, otherwise it will default to the same origin as the site.

@@ -1,7 +1,7 @@
 import { browser } from "$app/environment";
 import PocketBase, { ClientResponseError } from "pocketbase";
 
-const baseUrl = import.meta.env.PUBLIC_POCKETBASE_URL || "http://127.0.0.1:8090";
+const baseUrl = import.meta.env.PUBLIC_POCKETBASE_URL || (browser ? window.location.origin : "http://127.0.0.1:8090");
 
 export const pb = new PocketBase(baseUrl);
 
