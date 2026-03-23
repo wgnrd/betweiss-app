@@ -77,10 +77,31 @@ export type AuthUser = {
 	bestClaimStreak: number;
 };
 
+export type MonthlyLeaderboardEntry = {
+	userId: string;
+	displayName: string;
+	totalEarned: number;
+	dailyClaims: number;
+	rewardsAndRefunds: number;
+	winnings: number;
+};
+
+export type MonthlyLeaderboard = {
+	monthStart: string;
+	monthEnd: string;
+	entries: MonthlyLeaderboardEntry[];
+};
+
+export type LeaderboardMonthOption = {
+	value: string;
+	label: string;
+};
+
 export const DAILY_DRIP = 150;
 export const STARTING_BALANCE = 600;
 export const BURN_RATE = 0.1;
 export const MARKET_SEED_NAME = "Market seed";
+export const MINIMUM_SEED_AMOUNT = 50;
 export const CREATION_BONUS = 20;
 export const ENGAGEMENT_BONUS = 40;
 export const SETTLEMENT_BONUS = 15;

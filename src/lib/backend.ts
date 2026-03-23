@@ -7,7 +7,9 @@ import {
 	type Bet,
 	type DailyClaim,
 	type CreateBetInput,
+	type LeaderboardMonthOption,
 	type MarketState,
+	type MonthlyLeaderboard,
 	type Outcome,
 	type Wager,
 	createDefaultState,
@@ -324,4 +326,29 @@ export async function settleBet(betId: string, optionId: string) {
 		betId,
 		optionId,
 	});
+}
+
+export async function loadMonthlyLeaderboard(month?: string) {
+	requireAuthUser();
+
+	try {
+		return await pb.send<MonthlyLeaderboard>("/api/betweiss/leaderboard/monthly", {
+			method: "GET",
+			query: month ? { month } : undefined,
+		});
+	} catch (error) {
+		throw new Error(mapPocketBaseError(error));
+	}
+}
+
+export async function loadLeaderboardMonths() {
+	requireAuthUser();
+
+	try {
+		return await pb.send<LeaderboardMonthOption[]>("/api/betweiss/leaderboard/months", {
+			method: "GET",
+		});
+	} catch (error) {
+		throw new Error(mapPocketBaseError(error));
+	}
 }

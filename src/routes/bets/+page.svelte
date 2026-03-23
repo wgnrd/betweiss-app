@@ -21,8 +21,15 @@
 	let toast = $state("");
 	let toastTimer: number | undefined;
 	let order = $state<BetOrder>("newest");
+	let showClosedBets = $state(false);
 	let allBets = $derived.by(() => {
-		const bets = [...market.bets];
+		const bets = [...market.bets].filter((bet) => {
+			if (showClosedBets) {
+				return true;
+			}
+
+			return new Date(bet.closesAt).getTime() >= Date.now() && !bet.resolvedAt;
+		});
 
 		if (order === "joined") {
 			return bets
@@ -51,6 +58,9 @@
 	});
 	let openCount = $derived(
 		market.bets.filter((bet) => new Date(bet.closesAt).getTime() >= Date.now()).length
+	);
+	let closedCount = $derived(
+		market.bets.filter((bet) => new Date(bet.closesAt).getTime() < Date.now() || Boolean(bet.resolvedAt)).length
 	);
 	let totalPoolAcrossBets = $derived(market.bets.reduce((sum, bet) => sum + getTotalPool(bet), 0));
 
@@ -154,8 +164,8 @@
 							Every office prediction, in one fast scan.
 						</h1>
 						<p class="max-w-2xl text-sm leading-6 text-muted-foreground md:text-base">
-							This page gives you the full board: active bets, closed bets, market size, and
-							how sharply the crowd has tilted each outcome.
+							This page gives you the full board, but keeps older markets tucked away unless you
+							ask for them.
 						</p>
 						{#if !market.isAuthenticated && loaded}
 							<p class="max-w-2xl text-sm leading-6 text-muted-foreground">
@@ -214,6 +224,13 @@
 					<Button variant={order === "joined" ? "default" : "outline"} size="sm" onclick={() => (order = "joined")}>
 						I have bettet on
 					</Button>
+					<Button
+						variant={showClosedBets ? "default" : "outline"}
+						size="sm"
+						onclick={() => (showClosedBets = !showClosedBets)}
+					>
+						{showClosedBets ? "Hide closed bets" : "Show closed bets"}
+					</Button>
 				</div>
 			</div>
 
@@ -230,12 +247,18 @@
 					<Card.Content class="flex flex-col items-center gap-3 p-10 text-center">
 						<Sparkle size={24} />
 						<p class="text-xl font-black tracking-[-0.04em]">
-							{order === "joined" ? "You haven't joined any bets yet." : "No bets yet."}
+							{order === "joined"
+								? "You haven't joined any bets yet."
+								: showClosedBets
+									? "No bets yet."
+									: "No active bets right now."}
 						</p>
 						<p class="max-w-xl text-sm leading-6 text-muted-foreground">
 							{order === "joined"
 								? "Place a wager on any market and it will show up here for quick revisit."
-								: "Head back to the home page and launch the first company bet to populate this overview."}
+								: showClosedBets
+									? "Head back to the home page and launch the first company bet to populate this overview."
+									: "Turn on closed bets to browse older markets, or launch a fresh one to start the board again."}
 						</p>
 					</Card.Content>
 				</Card.Root>

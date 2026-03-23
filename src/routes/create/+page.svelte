@@ -15,6 +15,7 @@
 		CREATION_BONUS,
 		ENGAGEMENT_BONUS,
 		ENGAGEMENT_WAGER_TARGET,
+		MINIMUM_SEED_AMOUNT,
 		SETTLEMENT_BONUS,
 		type CreateBetInput,
 		type MarketState,
@@ -78,6 +79,11 @@
 
 		if (!Number.isFinite(seedAmount) || seedAmount < 0) {
 			showToast("Starter pot must be a valid token number.");
+			return;
+		}
+
+		if (seedAmount < MINIMUM_SEED_AMOUNT) {
+			showToast(`Starter pot must be at least ${MINIMUM_SEED_AMOUNT} tokens.`);
 			return;
 		}
 
@@ -163,7 +169,8 @@
 							The starter pot is split evenly across both outcomes, and your seed opens the market
 							without counting as your own bet. You earn {CREATION_BONUS} on launch, {ENGAGEMENT_BONUS}
 							after {ENGAGEMENT_WAGER_TARGET} outside wagers, and {SETTLEMENT_BONUS} when you settle.
-							If the market earns engagement, your full seed comes back at settlement too.
+							If the market earns engagement, your full seed comes back at settlement too. New markets
+							must start with at least {MINIMUM_SEED_AMOUNT} tokens.
 						</div>
 					</div>
 
@@ -253,7 +260,13 @@
 									<label class="text-[11px] uppercase tracking-[0.22em] text-muted-foreground" for="seedAmount">
 										Starter pot
 									</label>
-									<Input id="seedAmount" type="number" min="0" step="10" bind:value={form.seedAmount} />
+									<Input
+										id="seedAmount"
+										type="number"
+										min={MINIMUM_SEED_AMOUNT}
+										step="10"
+										bind:value={form.seedAmount}
+									/>
 								</div>
 							</div>
 
