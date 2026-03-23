@@ -5,17 +5,29 @@
 	import './layout.css';
 	import favicon from '$lib/assets/favicon.svg';
 	import { Button } from '$lib/components/ui/button/index.js';
-	import { getCurrentUser } from '$lib/backend.js';
+	import { getCachedCurrentUser, getCurrentUser } from '$lib/backend.js';
+	import { pb } from '$lib/pocketbase.js';
 
 	let { children } = $props();
 	let viewer = $state<Awaited<ReturnType<typeof getCurrentUser>>>(null);
 
-	onMount(async () => {
+	onMount(() => {
 		if (!browser) {
 			return;
 		}
 
-		viewer = await getCurrentUser();
+		viewer = getCachedCurrentUser();
+		const removeAuthListener = pb.authStore.onChange(() => {
+			viewer = getCachedCurrentUser();
+		});
+
+		void (async () => {
+			viewer = await getCurrentUser();
+		})();
+
+		return () => {
+			removeAuthListener();
+		};
 	});
 </script>
 

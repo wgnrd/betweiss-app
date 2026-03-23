@@ -77,8 +77,12 @@ export async function refreshAuthRecord() {
 	try {
 		await pb.collection("users").authRefresh();
 		return pb.authStore.record as unknown as PocketBaseUserRecord;
-	} catch {
-		pb.authStore.clear();
-		return null;
+	} catch (error) {
+		if (error instanceof ClientResponseError && (error.status === 401 || error.status === 403)) {
+			pb.authStore.clear();
+			return null;
+		}
+
+		return (pb.authStore.record as unknown as PocketBaseUserRecord | null) ?? null;
 	}
 }

@@ -261,7 +261,6 @@
 			};
 
 			await goto(redirectTo, { invalidateAll: true });
-			window.location.reload();
 		} catch (error) {
 			authError = error instanceof Error ? error.message : "Could not complete authentication.";
 		} finally {
@@ -274,7 +273,6 @@
 		viewer = null;
 		market = createDefaultState();
 		await goto("/", { invalidateAll: true });
-		window.location.reload();
 	}
 
 	function noopWager() {}
