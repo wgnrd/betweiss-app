@@ -10,6 +10,8 @@
 	import * as Card from "$lib/components/ui/card/index.js";
 	import {
 		BURN_RATE,
+		countWagersForBet,
+		countWagersForOption,
 		formatOdds,
 		getShare,
 		getTotalPool,
@@ -106,7 +108,7 @@
 				<p class="text-[11px] uppercase tracking-[0.24em] text-muted-foreground">Market size</p>
 				<p class="mt-2 text-2xl font-black tracking-[-0.05em]">{totalPool.toLocaleString()}</p>
 				<p class="mt-1 text-xs text-muted-foreground">
-					{bet.options.reduce((sum, option) => sum + option.wagers.length, 0)} total wagers
+					{countWagersForBet(bet)} total wagers
 				</p>
 			</div>
 		</div>
@@ -158,7 +160,7 @@
 
 				<div class="flex items-center justify-between gap-4 text-sm">
 					<p class="text-muted-foreground">{option.total.toLocaleString()} tokens backed</p>
-					<p class="font-medium">{option.wagers.length} wagers</p>
+					<p class="font-medium">{countWagersForOption(option)} wagers</p>
 				</div>
 
 				<form
