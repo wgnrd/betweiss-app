@@ -92,12 +92,16 @@
 			.sort((left, right) => new Date(left.closesAt).getTime() - new Date(right.closesAt).getTime())
 	);
 	let hottestBet = $derived.by(() => {
-		let best: { title: string; pool: number } | null = null;
+		let best: { id: string; title: string; pool: number } | null = null;
 
 		for (const bet of market.bets) {
+			if (bet.resolvedAt) {
+				continue;
+			}
+
 			const pool = getTotalPool(bet);
 			if (!best || pool > best.pool) {
-				best = { title: bet.title, pool };
+				best = { id: bet.id, title: bet.title, pool };
 			}
 		}
 
@@ -507,7 +511,16 @@
 								{hottestBet ? hottestBet.pool.toLocaleString() : "0"} tokens
 							</p>
 							<p class="text-xs text-muted-foreground">
-								{hottestBet ? hottestBet.title : "Launch a bet to kick things off."}
+								{#if hottestBet}
+									<a
+										href={`/bets/${hottestBet.id}`}
+										class="font-medium text-foreground transition-opacity hover:opacity-70 focus-visible:opacity-70"
+									>
+										{hottestBet.title}
+									</a>
+								{:else}
+									Launch a bet to kick things off.
+								{/if}
 							</p>
 						</div>
 					</div>
@@ -554,6 +567,7 @@
 						currentUserId={market.currentUserId}
 						onWager={handlePlaceWager}
 						onResolve={handleSettleBet}
+						href={`/bets/${bet.id}`}
 					/>
 				{:else}
 					<Card.Root class="border-dashed border-border bg-card/80 xl:col-span-3">

@@ -2,6 +2,7 @@
 
 <script lang="ts">
 	import { onMount } from "svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Badge } from "$lib/components/ui/badge/index.js";
 	import { Button } from "$lib/components/ui/button/index.js";
@@ -28,6 +29,7 @@
 		currentUserId,
 		onWager,
 		onResolve,
+		href = undefined,
 		class: className = "",
 	}: {
 		bet: Bet;
@@ -35,6 +37,7 @@
 		currentUserId: string | null;
 		onWager: WagerHandler;
 		onResolve: ResolveHandler;
+		href?: string;
 		class?: string;
 	} = $props();
 
@@ -82,9 +85,41 @@
 	onMount(() => {
 		currentTime = Date.now();
 	});
+
+	function shouldIgnoreCardNavigation(target: EventTarget | null) {
+		return target instanceof HTMLElement
+			&& Boolean(target.closest("a, button, input, select, textarea, form, [role='button'], [data-no-card-nav]"));
+	}
+
+	function handleCardClick(event: MouseEvent) {
+		if (!href || shouldIgnoreCardNavigation(event.target)) {
+			return;
+		}
+
+		void goto(href);
+	}
+
+	function handleCardKeydown(event: KeyboardEvent) {
+		if (!href || event.defaultPrevented) {
+			return;
+		}
+
+		if (event.key !== "Enter" && event.key !== " ") {
+			return;
+		}
+
+		event.preventDefault();
+		void goto(href);
+	}
 </script>
 
-<Card.Root class={`border-border/60 bg-card/88 shadow-[0_14px_40px_rgba(28,32,51,0.08)] ${className}`}>
+<Card.Root
+	class={`border-border/60 bg-card/88 shadow-[0_14px_40px_rgba(28,32,51,0.08)] ${href ? "cursor-pointer transition-shadow hover:shadow-[0_18px_48px_rgba(28,32,51,0.14)]" : ""} ${className}`}
+	role={href ? "link" : undefined}
+	tabindex={href ? 0 : undefined}
+	onclick={handleCardClick}
+	onkeydown={handleCardKeydown}
+>
 	<Card.Header class="gap-4">
 		<div class="flex flex-wrap items-start justify-between gap-3">
 			<div class="space-y-3">

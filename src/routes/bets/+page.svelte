@@ -241,6 +241,7 @@
 					currentUserId={market.currentUserId}
 					onWager={handlePlaceWager}
 					onResolve={handleSettleBet}
+					href={`/bets/${bet.id}`}
 				/>
 			{:else}
 				<Card.Root class="border-dashed border-border bg-card/80">
