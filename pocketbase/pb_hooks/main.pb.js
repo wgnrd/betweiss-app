@@ -419,10 +419,10 @@ routerAdd(
 				const data = new DynamicModel({
 					title: "",
 					category: "",
-				description: "",
-				optionA: "",
+					description: "",
+					optionA: "",
 					optionB: "",
-					closeDate: "",
+					closeAt: "",
 					seedAmount: 0,
 					excludedUserIds: [],
 				});
@@ -435,10 +435,10 @@ routerAdd(
 
 			const title = String(data.title || "").trim();
 			const category = String(data.category || "").trim();
-			const description = String(data.description || "").trim();
-			const optionA = String(data.optionA || "").trim();
-			const optionB = String(data.optionB || "").trim();
-				const closeDate = String(data.closeDate || "").trim();
+				const description = String(data.description || "").trim();
+				const optionA = String(data.optionA || "").trim();
+				const optionB = String(data.optionB || "").trim();
+				const closeAt = String(data.closeAt || "").trim();
 				const seedAmount = Number(data.seedAmount);
 				const requestedExcludedUserIds = normalizeUserIds(data.excludedUserIds);
 
@@ -482,12 +482,18 @@ routerAdd(
 				throw new BadRequestError("Option B is too long.");
 			}
 
-			if (!closeDate) {
+			if (!closeAt) {
 				throw new BadRequestError("Close date is required.");
 			}
 
-			if (closeDate.length > 32) {
-				throw new BadRequestError("Close date is too long.");
+			if (closeAt.length > 64) {
+				throw new BadRequestError("Close time is too long.");
+			}
+
+			const parsedCloseAt = new Date(closeAt);
+
+			if (Number.isNaN(parsedCloseAt.getTime())) {
+				throw new BadRequestError("Close time is invalid.");
 			}
 
 			if (!Number.isFinite(seedAmount) || seedAmount < 0 || !Number.isInteger(seedAmount)) {
@@ -527,26 +533,26 @@ routerAdd(
 					}
 
 					const bets = txApp.findCollectionByNameOrId("bets");
-				const betOptions = txApp.findCollectionByNameOrId("bet_options");
-				const wagers = txApp.findCollectionByNameOrId("wagers");
-				const firstSeed = Math.ceil(seedAmount / 2);
-				const secondSeed = Math.floor(seedAmount / 2);
+					const betOptions = txApp.findCollectionByNameOrId("bet_options");
+					const wagers = txApp.findCollectionByNameOrId("wagers");
+					const firstSeed = Math.ceil(seedAmount / 2);
+					const secondSeed = Math.floor(seedAmount / 2);
 
-				user.set("wallet_balance", balance - seedAmount + creationBonus);
-				txApp.save(user);
+					user.set("wallet_balance", balance - seedAmount + creationBonus);
+					txApp.save(user);
 
-				const bet = new Record(bets);
-				bet.set("title", title);
-				bet.set("category", category);
-				bet.set("description", description);
-				bet.set("creator_id", user.id);
-				bet.set(
-					"creator_name",
-					user.getString("display_name") || user.getString("email").split("@")[0] || "Player",
-				);
-				bet.set("created_at", createdAt);
-				bet.set("close_time", new Date(`${closeDate}T18:00:00.000Z`).toISOString());
-				bet.set("creator_seed_amount", seedAmount);
+					const bet = new Record(bets);
+					bet.set("title", title);
+					bet.set("category", category);
+					bet.set("description", description);
+					bet.set("creator_id", user.id);
+					bet.set(
+						"creator_name",
+						user.getString("display_name") || user.getString("email").split("@")[0] || "Player",
+					);
+					bet.set("created_at", createdAt);
+					bet.set("close_time", parsedCloseAt.toISOString());
+					bet.set("creator_seed_amount", seedAmount);
 					bet.set("burned_on_settlement", 0);
 					bet.set("creation_bonus_awarded", true);
 					bet.set("engagement_bonus_awarded", false);
@@ -677,6 +683,10 @@ routerAdd(
 					throw new BadRequestError("This market has already been settled.");
 				}
 
+				if (bet.getString("cancelled_at")) {
+					throw new BadRequestError("This market has already been cancelled.");
+				}
+
 					if (bet.getString("creator_id") === user.id) {
 						throw new BadRequestError("Creators can't bet on their own market.");
 					}
@@ -751,6 +761,109 @@ routerAdd(
 			});
 		} catch (error) {
 			console.log("[betweiss] place-wager failed:", error);
+			if (error && typeof error === "object" && "status" in error && "message" in error) {
+				throw error;
+			}
+
+			throw new BadRequestError(
+				error instanceof Error ? error.message : "Something went wrong while processing your request.",
+			);
+		}
+	},
+	$apis.requireAuth(),
+);
+
+routerAdd(
+	"POST",
+	"/api/betweiss/cancel-bet",
+	(e) => {
+		try {
+			const auth = e.auth;
+			const data = new DynamicModel({
+				betId: "",
+			});
+
+			if (!auth) {
+				throw new UnauthorizedError("Sign in first.");
+			}
+
+			e.bindBody(data);
+
+			const betId = String(data.betId || "").trim();
+
+			if (!betId) {
+				throw new BadRequestError("Bet id is required.");
+			}
+
+			e.app.runInTransaction((txApp) => {
+				const creator = txApp.findRecordById("users", auth.id);
+				const bet = txApp.findRecordById("bets", betId);
+				const options = txApp.findRecordsByFilter("bet_options", `bet_id = "${bet.id}"`, "", 20, 0);
+				const wagers = txApp.findRecordsByFilter("wagers", `bet_id = "${bet.id}"`, "", 1000, 0);
+				const creatorClawback = bet.getBool("creation_bonus_awarded") ? 20 : 0;
+
+				if (bet.getString("creator_id") !== creator.id) {
+					throw new BadRequestError("Only the creator can cancel this market.");
+				}
+
+				if (bet.getString("resolved_at")) {
+					throw new BadRequestError("This market has already been settled.");
+				}
+
+				if (bet.getString("cancelled_at")) {
+					throw new BadRequestError("This market has already been cancelled.");
+				}
+
+				const totalPool = options.reduce((sum, entry) => sum + entry.getInt("total_staked"), 0);
+				const burned = Math.round(totalPool * 0.1);
+				const distributable = totalPool - burned;
+				const stakesByUserId = {};
+				let refundRecipients = 0;
+
+				for (const wager of wagers) {
+					if (wager.getBool("is_seed")) {
+						continue;
+					}
+
+					const bettorId = wager.getString("bettor_id");
+					if (!bettorId) {
+						continue;
+					}
+
+					stakesByUserId[bettorId] = (stakesByUserId[bettorId] || 0) + wager.getInt("amount");
+				}
+
+				stakesByUserId[creator.id] = (stakesByUserId[creator.id] || 0) + bet.getInt("creator_seed_amount");
+
+				for (const [userId, stake] of Object.entries(stakesByUserId)) {
+					const participant = txApp.findRecordById("users", userId);
+					const baseRefund = totalPool > 0 ? Math.round((stake / totalPool) * distributable) : 0;
+					const refund = userId === creator.id ? Math.max(0, baseRefund - creatorClawback) : baseRefund;
+
+					participant.set("wallet_balance", participant.getInt("wallet_balance") + refund);
+					txApp.save(participant);
+					refundRecipients += 1;
+				}
+
+				bet.set("cancelled_at", new Date().toISOString());
+				bet.set("burned_on_settlement", burned);
+				if (creatorClawback > 0) {
+					bet.set("creation_bonus_awarded", false);
+				}
+				txApp.save(bet);
+
+				creator.set("total_burned", creator.getInt("total_burned") + burned);
+				txApp.save(creator);
+
+				return e.json(200, {
+					burned,
+					refundRecipients,
+					creatorClawback,
+					message: `Cancelled the market and refunded ${refundRecipients} participant${refundRecipients === 1 ? "" : "s"}.`,
+				});
+			});
+		} catch (error) {
+			console.log("[betweiss] cancel-bet failed:", error);
 			if (error && typeof error === "object" && "status" in error && "message" in error) {
 				throw error;
 			}

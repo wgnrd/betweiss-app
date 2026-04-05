@@ -23,6 +23,7 @@
 		getPendingDrip,
 		getTotalPool,
 		getWinningOption,
+		isBetCancelled,
 		type Bet,
 	} from "$lib/market.js";
 
@@ -101,7 +102,7 @@
 	);
 	const guestPreviewBets = $derived(
 		[...market.bets]
-			.filter((bet) => !bet.resolvedAt)
+			.filter((bet) => !bet.resolvedAt && !isBetCancelled(bet))
 			.sort((left, right) => new Date(left.closesAt).getTime() - new Date(right.closesAt).getTime())
 			.slice(0, 4)
 	);
@@ -134,12 +135,12 @@
 	});
 	const joinedBetCount = $derived(new Set(wagerEntries.map((entry) => entry.bet.id)).size);
 	const openPositions = $derived(
-		wagerEntries.filter((entry) => !entry.bet.resolvedAt && !isClosed(entry.bet.closesAt))
+		wagerEntries.filter((entry) => !entry.bet.resolvedAt && !isBetCancelled(entry.bet) && !isClosed(entry.bet.closesAt))
 	);
 	const closedUnsettledPositions = $derived(
-		wagerEntries.filter((entry) => !entry.bet.resolvedAt && isClosed(entry.bet.closesAt))
+		wagerEntries.filter((entry) => !entry.bet.resolvedAt && !isBetCancelled(entry.bet) && isClosed(entry.bet.closesAt))
 	);
-	const settledPositions = $derived(wagerEntries.filter((entry) => Boolean(entry.bet.resolvedAt)));
+	const settledPositions = $derived(wagerEntries.filter((entry) => Boolean(entry.bet.resolvedAt) || isBetCancelled(entry.bet)));
 	const tokensAtRisk = $derived(openPositions.reduce((sum, entry) => sum + entry.amount, 0));
 	const pendingDrip = $derived(viewer ? getPendingDrip(viewer.lastClaimDay) : 0);
 	const recentActivity = $derived.by(() => {
@@ -152,14 +153,16 @@
 				title: bet.title,
 				detail: `${bet.category} market created`,
 				amountLabel: `${bet.creatorSeedAmount.toLocaleString()} seed`,
-				status: bet.resolvedAt ? "Settled" : isClosed(bet.closesAt) ? "Awaiting settlement" : "Open",
+				status: isBetCancelled(bet) ? "Cancelled" : bet.resolvedAt ? "Settled" : isClosed(bet.closesAt) ? "Awaiting settlement" : "Open",
 				createdAt: bet.createdAt ?? null,
 			});
 		}
 
 		for (const entry of wagerEntries) {
 			const winner = getWinningOption(entry.bet);
-			const status = winner
+			const status = isBetCancelled(entry.bet)
+				? "Cancelled"
+				: winner
 				? winner.id === entry.optionId
 					? "Won side"
 					: "Lost side"

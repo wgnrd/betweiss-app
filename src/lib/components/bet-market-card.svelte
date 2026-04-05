@@ -9,6 +9,7 @@
 	import { Input } from "$lib/components/ui/input/index.js";
 	import { Progress } from "$lib/components/ui/progress/index.js";
 	import * as Card from "$lib/components/ui/card/index.js";
+	import Trash from "phosphor-svelte/lib/Trash";
 	import {
 		BURN_RATE,
 		countWagersForBet,
@@ -17,12 +18,14 @@
 		getShare,
 		getTotalPool,
 		getWinningOption,
+		isBetCancelled,
 		isUserExcludedFromBet,
 		type Bet,
 	} from "$lib/market.js";
 
 	type WagerHandler = (betId: string, optionId: string, amount: number) => void;
 	type ResolveHandler = (betId: string, optionId: string) => void;
+	type CancelHandler = (betId: string) => void;
 
 	let {
 		bet,
@@ -30,6 +33,7 @@
 		currentUserId,
 		onWager,
 		onResolve,
+		onCancel,
 		href = undefined,
 		class: className = "",
 	}: {
@@ -38,6 +42,7 @@
 		currentUserId: string | null;
 		onWager: WagerHandler;
 		onResolve: ResolveHandler;
+		onCancel: CancelHandler;
 		href?: string;
 		class?: string;
 	} = $props();
@@ -48,8 +53,9 @@
 	let isGuest = $derived(!currentUserId);
 	let isCreator = $derived(Boolean(currentUserId) && bet.creatorId === currentUserId);
 	let isExcluded = $derived(isUserExcludedFromBet(bet, currentUserId));
+	let isCancelled = $derived(isBetCancelled(bet));
 	let winningOption = $derived(getWinningOption(bet));
-	let isResolved = $derived(Boolean(bet.resolvedAt));
+	let isResolved = $derived(Boolean(bet.resolvedAt) || isCancelled);
 	let defaultAmount = $derived(Math.max(Math.min(wallet, 50), 10).toString());
 	let authHref = $derived("/auth?redirectTo=" + encodeURIComponent(page.url.pathname));
 
@@ -80,7 +86,8 @@
 			month: "short",
 			day: "numeric",
 			year: "numeric",
-			timeZone: "UTC",
+			hour: "numeric",
+			minute: "2-digit",
 		}).format(timestamp);
 	}
 
@@ -128,7 +135,7 @@
 				<div class="flex flex-wrap items-center gap-2">
 					<Badge variant="outline">{bet.category}</Badge>
 					<Badge variant={isClosed ? "secondary" : "default"}>
-						{isResolved ? "Settled" : isClosed ? "Closed" : "Open"}
+						{isCancelled ? "Cancelled" : isResolved ? "Settled" : isClosed ? "Closed" : "Open"}
 					</Badge>
 					<Badge variant="outline">By {bet.createdBy}</Badge>
 					<Badge variant="outline">{formatCloseDate(bet.closesAt)}</Badge>
@@ -152,6 +159,19 @@
 				<p class="mt-1 text-xs text-muted-foreground">
 					{countWagersForBet(bet)} total wagers
 				</p>
+				{#if isCreator && !isResolved}
+					<Button
+						type="button"
+						variant="outline"
+						class="mt-4 w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+						onclick={() => {
+							onCancel(bet.id);
+						}}
+					>
+						<Trash size={16} />
+						Cancel bet
+					</Button>
+				{/if}
 			</div>
 		</div>
 	</Card.Header>
@@ -159,8 +179,11 @@
 	<Card.Content class="grid gap-4 lg:grid-cols-2">
 		{#if isResolved}
 			<div class="border border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">
-				Winner: <span class="font-semibold text-foreground">{winningOption?.name}</span>. Burned{" "}
-				{(bet.burnedOnSettlement ?? 0).toLocaleString()} tokens before payouts.
+				{#if isCancelled}
+					This market was cancelled. Burned {(bet.burnedOnSettlement ?? 0).toLocaleString()} tokens before refunds.
+				{:else}
+					Winner: <span class="font-semibold text-foreground">{winningOption?.name}</span>. Burned {(bet.burnedOnSettlement ?? 0).toLocaleString()} tokens before payouts.
+				{/if}
 			</div>
 		{:else if isGuest}
 			<div class="border border-dashed border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">
@@ -168,7 +191,7 @@
 			</div>
 		{:else if isCreator && !isClosed}
 			<div class="border border-dashed border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">
-				You created this market, so you can seed it but you cannot place wagers on either side.
+				You created this market, so you can seed it but you cannot place wagers on either side. If the bet becomes invalid, you can cancel it from the top-right action.
 			</div>
 		{:else if isExcluded}
 			<div class="border border-dashed border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">
@@ -176,7 +199,7 @@
 			</div>
 		{:else if isCreator && isClosed}
 			<div class="border border-dashed border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">
-				Market closed. Pick the winning side below to settle the pool and burn {Math.round(BURN_RATE * 100)}% on payout.
+				Market closed. Pick the winning side below to settle the pool, or cancel it if there is no fair winner. Both paths burn {Math.round(BURN_RATE * 100)}%.
 			</div>
 		{:else if isClosed}
 			<div class="border border-dashed border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">

@@ -18,6 +18,7 @@
 	import Sparkle from "phosphor-svelte/lib/Sparkle";
 	import {
 		CREATION_BONUS,
+		DEFAULT_CLOSE_TIME,
 		ENGAGEMENT_BONUS,
 		ENGAGEMENT_WAGER_TARGET,
 		MINIMUM_SEED_AMOUNT,
@@ -72,6 +73,7 @@
 			optionA: "",
 			optionB: "",
 			closeDate: formatDateInput(addDays(new Date(), 1)),
+			closeTime: "",
 			seedAmount: 100,
 			excludedUserIds: []
 		};
@@ -150,6 +152,11 @@
 			return;
 		}
 
+		if (form.closeTime && !/^\d{2}:\d{2}$/.test(form.closeTime)) {
+			showToast("Closing time must use the HH:MM format.");
+			return;
+		}
+
 		if (optionA.toLowerCase() === optionB.toLowerCase()) {
 			showToast("Make the two outcomes distinct so the room has a real choice.");
 			return;
@@ -178,6 +185,7 @@
 				optionA,
 				optionB,
 				closeDate: form.closeDate,
+				closeTime: form.closeTime,
 				seedAmount,
 				excludedUserIds: form.excludedUserIds
 			});
@@ -343,6 +351,18 @@
 									</label>
 									<Input id="closeDate" type="date" bind:value={form.closeDate} />
 								</div>
+								<div class="grid gap-2">
+									<label class="text-[11px] uppercase tracking-[0.22em] text-muted-foreground" for="closeTime">
+										Closing time
+									</label>
+									<Input id="closeTime" type="time" bind:value={form.closeTime} />
+								</div>
+							</div>
+							<p class="text-xs text-muted-foreground">
+								Closing time is optional. Leave it blank to close at {DEFAULT_CLOSE_TIME}.
+							</p>
+
+							<div class="grid gap-4">
 								<div class="grid gap-2">
 									<label class="text-[11px] uppercase tracking-[0.22em] text-muted-foreground" for="seedAmount">
 										Starter pot

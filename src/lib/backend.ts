@@ -13,6 +13,7 @@ import {
 	type Outcome,
 	type UserDirectoryEntry,
 	type Wager,
+	buildBetCloseAt,
 	createDefaultState,
 	getDayStamp,
 } from "$lib/market.js";
@@ -29,6 +30,7 @@ type BetRecord = RecordModel & {
 	creator_seed_amount?: number;
 	resolved_option?: string;
 	resolved_at?: string;
+	cancelled_at?: string;
 	burned_on_settlement?: number;
 	creation_bonus_awarded?: boolean;
 	engagement_bonus_awarded?: boolean;
@@ -68,6 +70,8 @@ type ActionResponse = {
 	settlementBonus?: number;
 	seedRefund?: number;
 	payoutRecipients?: number;
+	refundRecipients?: number;
+	creatorClawback?: number;
 };
 
 type AuthPayload = {
@@ -194,6 +198,7 @@ function mapBet(
 		creatorSeedAmount: record.creator_seed_amount ?? 0,
 		closesAt: record.close_time,
 		resolvedAt: record.resolved_at || undefined,
+		cancelledAt: record.cancelled_at || undefined,
 		resolvedOptionId: record.resolved_option || undefined,
 		burnedOnSettlement: record.burned_on_settlement ?? 0,
 		creationBonusAwarded: Boolean(record.creation_bonus_awarded),
@@ -363,13 +368,15 @@ export async function claimDailyDrip() {
 
 export async function createBet(input: CreateBetInput) {
 	requireAuthUser();
+	const closeAt = buildBetCloseAt(input.closeDate, input.closeTime);
+
 	const response = await callGameAction<ActionResponse>("/api/betweiss/create-bet", {
 		title: input.title,
 		category: input.category,
 		description: input.description,
 		optionA: input.optionA,
 		optionB: input.optionB,
-		closeDate: input.closeDate,
+		closeAt,
 		seedAmount: input.seedAmount,
 		excludedUserIds: input.excludedUserIds,
 	});
@@ -394,6 +401,12 @@ export async function settleBet(betId: string, optionId: string) {
 	return callGameAction<ActionResponse>("/api/betweiss/settle-bet", {
 		betId,
 		optionId,
+	});
+}
+
+export async function cancelBet(betId: string) {
+	return callGameAction<ActionResponse>("/api/betweiss/cancel-bet", {
+		betId,
 	});
 }
 

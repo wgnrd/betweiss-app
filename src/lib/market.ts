@@ -32,6 +32,7 @@ export type Bet = {
 	creatorSeedAmount: number;
 	closesAt: string;
 	resolvedAt?: string;
+	cancelledAt?: string;
 	resolvedOptionId?: string;
 	burnedOnSettlement?: number;
 	creationBonusAwarded: boolean;
@@ -63,6 +64,7 @@ export type CreateBetInput = {
 	optionA: string;
 	optionB: string;
 	closeDate: string;
+	closeTime: string;
 	seedAmount: number;
 	excludedUserIds: string[];
 };
@@ -104,7 +106,7 @@ export type LeaderboardMonthOption = {
 	label: string;
 };
 
-export const DAILY_DRIP = 150;
+export const DAILY_DRIP = 100;
 export const STARTING_BALANCE = 600;
 export const BURN_RATE = 0.1;
 export const MARKET_SEED_NAME = "Market seed";
@@ -113,6 +115,7 @@ export const CREATION_BONUS = 20;
 export const ENGAGEMENT_BONUS = 40;
 export const SETTLEMENT_BONUS = 15;
 export const ENGAGEMENT_WAGER_TARGET = 3;
+export const DEFAULT_CLOSE_TIME = "18:00";
 
 export function getDayStamp(date: Date) {
 	return date.toISOString().slice(0, 10);
@@ -126,6 +129,36 @@ export function formatDateInput(date: Date) {
 	return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
 		date.getDate()
 	).padStart(2, "0")}`;
+}
+
+export function buildBetCloseAt(closeDate: string, closeTime?: string) {
+	const trimmedDate = closeDate.trim();
+	const trimmedTime = closeTime?.trim() || DEFAULT_CLOSE_TIME;
+
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmedDate)) {
+		throw new Error("Close date is invalid.");
+	}
+
+	if (!/^\d{2}:\d{2}$/.test(trimmedTime)) {
+		throw new Error("Close time is invalid.");
+	}
+
+	const [year, month, day] = trimmedDate.split("-").map(Number);
+	const [hours, minutes] = trimmedTime.split(":").map(Number);
+	const closeAt = new Date(year, month - 1, day, hours, minutes, 0, 0);
+
+	if (
+		Number.isNaN(closeAt.getTime()) ||
+		closeAt.getFullYear() !== year ||
+		closeAt.getMonth() !== month - 1 ||
+		closeAt.getDate() !== day ||
+		closeAt.getHours() !== hours ||
+		closeAt.getMinutes() !== minutes
+	) {
+		throw new Error("Close date is invalid.");
+	}
+
+	return closeAt.toISOString();
 }
 
 export function createDefaultState(): MarketState {
@@ -232,4 +265,8 @@ export function getWinningOption(bet: Bet) {
 	}
 
 	return bet.options.find((option) => option.id === bet.resolvedOptionId) ?? null;
+}
+
+export function isBetCancelled(bet: Bet) {
+	return Boolean(bet.cancelledAt);
 }

@@ -2,7 +2,7 @@
 
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte";
-	import { claimDailyDrip, getCachedMarketState, loadMarketState, placeWager, settleBet } from "$lib/backend.js";
+	import { cancelBet, claimDailyDrip, getCachedMarketState, loadMarketState, placeWager, settleBet } from "$lib/backend.js";
 	import { Button } from "$lib/components/ui/button/index.js";
 	import { Badge } from "$lib/components/ui/badge/index.js";
 	import { Progress } from "$lib/components/ui/progress/index.js";
@@ -308,6 +308,27 @@
 			showToast(error instanceof Error ? error.message : "That market could not be settled.");
 		}
 	}
+
+	async function handleCancelBet(betId: string) {
+		if (!market.isAuthenticated) {
+			showToast("Sign in on the auth page before cancelling a market.");
+			return;
+		}
+
+		try {
+			const result = await cancelBet(betId);
+			await refreshMarket();
+			const clawbackLine =
+				(result.creatorClawback ?? 0) > 0
+					? ` The ${result.creatorClawback?.toLocaleString()} launch bonus was also clawed back.`
+					: "";
+			showToast(
+				`Cancelled the market. Burned ${result.burned?.toLocaleString() ?? "0"} tokens and refunded ${result.refundRecipients ?? 0} participant${result.refundRecipients === 1 ? "" : "s"}.${clawbackLine}`,
+			);
+		} catch (error) {
+			showToast(error instanceof Error ? error.message : "That market could not be cancelled.");
+		}
+	}
 </script>
 
 <svelte:head>
@@ -567,6 +588,7 @@
 						currentUserId={market.currentUserId}
 						onWager={handlePlaceWager}
 						onResolve={handleSettleBet}
+						onCancel={handleCancelBet}
 						href={`/bets/${bet.id}`}
 					/>
 				{:else}
