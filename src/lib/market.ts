@@ -38,6 +38,7 @@ export type Bet = {
 	engagementBonusAwarded: boolean;
 	settlementBonusAwarded: boolean;
 	seedRefundAwarded: boolean;
+	excludedUserIds: string[];
 	options: Outcome[];
 };
 
@@ -63,6 +64,12 @@ export type CreateBetInput = {
 	optionB: string;
 	closeDate: string;
 	seedAmount: number;
+	excludedUserIds: string[];
+};
+
+export type UserDirectoryEntry = {
+	id: string;
+	displayName: string;
 };
 
 export type AuthUser = {
@@ -194,6 +201,14 @@ export function getCreatorRewardTotal(bet: Bet) {
 
 export function getCreatorNetPosition(bet: Bet) {
 	return getCreatorRewardTotal(bet) - bet.creatorSeedAmount;
+}
+
+export function isUserExcludedFromBet(bet: Bet, userId: string | null | undefined) {
+	if (!userId) {
+		return false;
+	}
+
+	return bet.excludedUserIds.includes(userId);
 }
 
 export function countCommunityWagers(bet: Bet) {

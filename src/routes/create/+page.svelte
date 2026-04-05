@@ -3,7 +3,12 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import { onMount } from "svelte";
-	import { createBet as createBetMutation, getCachedMarketState, loadMarketState } from "$lib/backend.js";
+	import {
+		createBet as createBetMutation,
+		getCachedMarketState,
+		loadMarketState,
+		loadUserDirectory,
+	} from "$lib/backend.js";
 	import { Badge } from "$lib/components/ui/badge/index.js";
 	import { Button } from "$lib/components/ui/button/index.js";
 	import { Input } from "$lib/components/ui/input/index.js";
@@ -19,6 +24,7 @@
 		SETTLEMENT_BONUS,
 		type CreateBetInput,
 		type MarketState,
+		type UserDirectoryEntry,
 		addDays,
 		formatDateInput
 	} from "$lib/market.js";
@@ -28,10 +34,34 @@
 	let toastTimer: number | undefined;
 	let market: MarketState = $state(getCachedMarketState());
 	let form: CreateBetInput = $state(createDefaultForm());
+	let userDirectory: UserDirectoryEntry[] = $state([]);
+	let exclusionMenuOpen = $state(false);
+	let exclusionSearch = $state("");
+	let exclusionMenuElement: HTMLDivElement | null = $state(null);
+	let exclusionSearchInput: HTMLInputElement | null = $state(null);
+	let selectableUsers = $derived(
+		userDirectory.filter((user) => user.id !== market.currentUserId)
+	);
+	let filteredSelectableUsers = $derived.by(() => {
+		const query = exclusionSearch.trim().toLowerCase();
+
+		if (!query) {
+			return selectableUsers;
+		}
+
+		return selectableUsers.filter((user) => user.displayName.toLowerCase().includes(query));
+	});
+	let selectedExcludedUsers = $derived(
+		selectableUsers.filter((user) => form.excludedUserIds.includes(user.id))
+	);
 
 	onMount(() => {
 		form.closeDate = formatDateInput(addDays(new Date(), 1));
 		void refreshMarket();
+
+		return () => {
+			exclusionMenuOpen = false;
+		};
 	});
 
 	function createDefaultForm(): CreateBetInput {
@@ -42,8 +72,56 @@
 			optionA: "",
 			optionB: "",
 			closeDate: formatDateInput(addDays(new Date(), 1)),
-			seedAmount: 100
+			seedAmount: 100,
+			excludedUserIds: []
 		};
+	}
+
+	function toggleExcludedUser(userId: string) {
+		const nextExcludedUserIds = form.excludedUserIds.includes(userId)
+			? form.excludedUserIds.filter((entry) => entry !== userId)
+			: [...form.excludedUserIds, userId];
+
+		form = {
+			...form,
+			excludedUserIds: nextExcludedUserIds
+		};
+	}
+
+	function toggleExclusionMenu() {
+		exclusionMenuOpen = !exclusionMenuOpen;
+
+		if (!exclusionMenuOpen) {
+			exclusionSearch = "";
+			return;
+		}
+
+		window.setTimeout(() => {
+			exclusionSearchInput?.focus();
+		}, 0);
+	}
+
+	function closeExclusionMenu() {
+		exclusionMenuOpen = false;
+		exclusionSearch = "";
+	}
+
+	function handleWindowClick(event: MouseEvent) {
+		if (!exclusionMenuOpen || !exclusionMenuElement) {
+			return;
+		}
+
+		if (event.target instanceof Node && exclusionMenuElement.contains(event.target)) {
+			return;
+		}
+
+		closeExclusionMenu();
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (event.key === "Escape" && exclusionMenuOpen) {
+			closeExclusionMenu();
+		}
 	}
 
 	function showToast(message: string) {
@@ -100,7 +178,8 @@
 				optionA,
 				optionB,
 				closeDate: form.closeDate,
-				seedAmount
+				seedAmount,
+				excludedUserIds: form.excludedUserIds
 			});
 
 			form = createDefaultForm();
@@ -115,6 +194,7 @@
 	async function refreshMarket() {
 		try {
 			market = await loadMarketState();
+			userDirectory = market.isAuthenticated ? await loadUserDirectory() : [];
 		} catch (error) {
 			showToast(error instanceof Error ? error.message : "Could not load your wallet.");
 		} finally {
@@ -122,6 +202,8 @@
 		}
 	}
 </script>
+
+<svelte:window onclick={handleWindowClick} onkeydown={handleWindowKeydown} />
 
 <svelte:head>
 	<title>Betweiss | Create a Bet</title>
@@ -171,6 +253,11 @@
 							after {ENGAGEMENT_WAGER_TARGET} outside wagers, and {SETTLEMENT_BONUS} when you settle.
 							If the market earns engagement, your full seed comes back at settlement too. New markets
 							must start with at least {MINIMUM_SEED_AMOUNT} tokens.
+						</div>
+
+						<div class="rounded-none border border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground">
+							You can also exclude specific teammates from wagering on this market. Excluded people can
+							still view the bet, but they cannot back either side.
 						</div>
 					</div>
 
@@ -267,6 +354,81 @@
 										step="10"
 										bind:value={form.seedAmount}
 									/>
+								</div>
+							</div>
+
+							<div class="grid gap-3">
+								<div class="flex items-center justify-between gap-3">
+									<p class="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
+										Exclude people
+									</p>
+									<p class="text-xs text-muted-foreground">
+										{form.excludedUserIds.length} selected
+									</p>
+								</div>
+								<div class="grid gap-3" bind:this={exclusionMenuElement}>
+									<Button
+										type="button"
+										variant="outline"
+										class="h-auto min-h-11 w-full items-start justify-between gap-3 px-3 py-3 text-left"
+										onclick={toggleExclusionMenu}
+									>
+										<span class="truncate text-sm">
+											{selectedExcludedUsers.length > 0
+												? selectedExcludedUsers.map((user) => user.displayName).join(", ")
+												: "Select teammates to exclude"}
+										</span>
+										<span class="text-xs text-muted-foreground">
+											{exclusionMenuOpen ? "Close" : "Open"}
+										</span>
+									</Button>
+
+									{#if exclusionMenuOpen}
+										<div class="grid gap-3 border border-border bg-background/95 p-3 shadow-lg backdrop-blur">
+											{#if selectableUsers.length > 0}
+												<Input
+													bind:ref={exclusionSearchInput}
+													bind:value={exclusionSearch}
+													placeholder="Search teammates"
+												/>
+
+												<div class="max-h-56 overflow-y-auto border border-border bg-background/70">
+													{#if filteredSelectableUsers.length > 0}
+														{#each filteredSelectableUsers as user (user.id)}
+															<button
+																type="button"
+																class={`flex w-full items-center justify-between gap-3 border-b border-border px-3 py-2 text-left text-sm last:border-b-0 ${form.excludedUserIds.includes(user.id) ? "bg-secondary/80" : "bg-transparent hover:bg-secondary/50"}`}
+																onclick={() => {
+																	toggleExcludedUser(user.id);
+																}}
+															>
+																<span>{user.displayName}</span>
+																<span class="text-xs text-muted-foreground">
+																	{form.excludedUserIds.includes(user.id) ? "Selected" : "Add"}
+																</span>
+															</button>
+														{/each}
+													{:else}
+														<p class="px-3 py-4 text-sm text-muted-foreground">
+															No teammates match that search.
+														</p>
+													{/if}
+												</div>
+											{:else}
+												<p class="text-sm text-muted-foreground">
+													No other signed-in players found yet.
+												</p>
+											{/if}
+										</div>
+									{/if}
+
+									{#if selectedExcludedUsers.length > 0}
+										<div class="flex flex-wrap gap-2">
+											{#each selectedExcludedUsers as user (user.id)}
+												<Badge variant="secondary">{user.displayName}</Badge>
+											{/each}
+										</div>
+									{/if}
 								</div>
 							</div>
 

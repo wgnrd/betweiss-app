@@ -17,6 +17,7 @@
 		getShare,
 		getTotalPool,
 		getWinningOption,
+		isUserExcludedFromBet,
 		type Bet,
 	} from "$lib/market.js";
 
@@ -46,6 +47,7 @@
 	let isClosed = $derived(currentTime !== null && new Date(bet.closesAt).getTime() < currentTime);
 	let isGuest = $derived(!currentUserId);
 	let isCreator = $derived(Boolean(currentUserId) && bet.creatorId === currentUserId);
+	let isExcluded = $derived(isUserExcludedFromBet(bet, currentUserId));
 	let winningOption = $derived(getWinningOption(bet));
 	let isResolved = $derived(Boolean(bet.resolvedAt));
 	let defaultAmount = $derived(Math.max(Math.min(wallet, 50), 10).toString());
@@ -130,6 +132,11 @@
 					</Badge>
 					<Badge variant="outline">By {bet.createdBy}</Badge>
 					<Badge variant="outline">{formatCloseDate(bet.closesAt)}</Badge>
+					{#if bet.excludedUserIds.length > 0}
+						<Badge variant="outline">
+							{bet.excludedUserIds.length} excluded
+						</Badge>
+					{/if}
 				</div>
 				<Card.Title class="text-2xl leading-none font-black tracking-[-0.05em]">
 					{bet.title}
@@ -162,6 +169,10 @@
 		{:else if isCreator && !isClosed}
 			<div class="border border-dashed border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">
 				You created this market, so you can seed it but you cannot place wagers on either side.
+			</div>
+		{:else if isExcluded}
+			<div class="border border-dashed border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">
+				The creator excluded you from this market, so you can follow it but you cannot place wagers.
 			</div>
 		{:else if isCreator && isClosed}
 			<div class="border border-dashed border-border bg-background/70 p-4 text-sm leading-6 text-muted-foreground lg:col-span-2">
@@ -212,7 +223,7 @@
 						min="10"
 						step="10"
 						value={defaultAmount}
-						disabled={isGuest || isClosed || isCreator || isResolved}
+						disabled={isGuest || isClosed || isCreator || isResolved || isExcluded}
 						class="sm:max-w-28"
 					/>
 					{#if isGuest}
@@ -223,13 +234,15 @@
 						<Button
 							type="submit"
 							variant="outline"
-							disabled={isClosed || isCreator || isResolved}
+							disabled={isClosed || isCreator || isResolved || isExcluded}
 							class="w-full sm:w-auto"
 						>
 							{isResolved
 								? "Settled"
 								: isClosed
 									? "Closed"
+									: isExcluded
+										? "Excluded from market"
 									: isCreator
 										? "Creators can't bet"
 										: "Back this side"}

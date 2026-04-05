@@ -11,6 +11,7 @@ import {
 	type MarketState,
 	type MonthlyLeaderboard,
 	type Outcome,
+	type UserDirectoryEntry,
 	type Wager,
 	createDefaultState,
 	getDayStamp,
@@ -33,6 +34,7 @@ type BetRecord = RecordModel & {
 	engagement_bonus_awarded?: boolean;
 	settlement_bonus_awarded?: boolean;
 	seed_refund_awarded?: boolean;
+	excluded_user_ids?: string;
 };
 
 type BetOptionRecord = RecordModel & {
@@ -130,6 +132,17 @@ function parseTimestamp(value: string | null | undefined) {
 	return Number.isNaN(timestamp) ? 0 : timestamp;
 }
 
+function parseUserIds(value: string | null | undefined) {
+	if (!value) {
+		return [];
+	}
+
+	return value
+		.split(",")
+		.map((entry) => entry.trim())
+		.filter(Boolean);
+}
+
 function mergeWagers(wagers: Wager[]) {
 	const grouped = new Map<string, Wager>();
 
@@ -187,6 +200,7 @@ function mapBet(
 		engagementBonusAwarded: Boolean(record.engagement_bonus_awarded),
 		settlementBonusAwarded: Boolean(record.settlement_bonus_awarded),
 		seedRefundAwarded: Boolean(record.seed_refund_awarded),
+		excludedUserIds: parseUserIds(record.excluded_user_ids),
 		options: betOptions,
 	};
 }
@@ -325,6 +339,23 @@ export async function loadMarketState(): Promise<MarketState> {
 	}
 }
 
+export async function loadUserDirectory(): Promise<UserDirectoryEntry[]> {
+	requireAuthUser();
+
+	try {
+		const users = await pb.collection("users").getFullList<PocketBaseUserRecord>({
+			sort: "display_name,email",
+		});
+
+		return users.map((user) => ({
+			id: user.id,
+			displayName: getDisplayName(user),
+		}));
+	} catch (error) {
+		throw new Error(mapPocketBaseError(error));
+	}
+}
+
 export async function claimDailyDrip() {
 	requireAuthUser();
 	return callGameAction<ActionResponse>("/api/betweiss/claim-daily-drip");
@@ -340,6 +371,7 @@ export async function createBet(input: CreateBetInput) {
 		optionB: input.optionB,
 		closeDate: input.closeDate,
 		seedAmount: input.seedAmount,
+		excludedUserIds: input.excludedUserIds,
 	});
 
 	return {

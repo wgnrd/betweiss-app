@@ -387,22 +387,45 @@ routerAdd(
 	$apis.requireAuth(),
 );
 
-routerAdd(
-	"POST",
-	"/api/betweiss/create-bet",
-	(e) => {
-		try {
-			const auth = e.auth;
-			const creationBonus = 20;
-			const data = new DynamicModel({
-				title: "",
-				category: "",
+	routerAdd(
+		"POST",
+		"/api/betweiss/create-bet",
+		(e) => {
+			try {
+				const normalizeUserIds = (value) => {
+					const source = Array.isArray(value) ? value : [];
+					const normalized = [];
+					const seen = new Set();
+
+					for (const entry of source) {
+						const userId = String(entry || "").trim();
+						if (!userId || seen.has(userId)) {
+							continue;
+						}
+
+						if (userId.length > 32) {
+							throw new BadRequestError("One of the excluded people has an invalid id.");
+						}
+
+						seen.add(userId);
+						normalized.push(userId);
+					}
+
+					return normalized;
+				};
+
+				const auth = e.auth;
+				const creationBonus = 20;
+				const data = new DynamicModel({
+					title: "",
+					category: "",
 				description: "",
 				optionA: "",
-				optionB: "",
-				closeDate: "",
-				seedAmount: 0,
-			});
+					optionB: "",
+					closeDate: "",
+					seedAmount: 0,
+					excludedUserIds: [],
+				});
 
 			if (!auth) {
 				throw new UnauthorizedError("Sign in first.");
@@ -415,8 +438,9 @@ routerAdd(
 			const description = String(data.description || "").trim();
 			const optionA = String(data.optionA || "").trim();
 			const optionB = String(data.optionB || "").trim();
-			const closeDate = String(data.closeDate || "").trim();
-			const seedAmount = Number(data.seedAmount);
+				const closeDate = String(data.closeDate || "").trim();
+				const seedAmount = Number(data.seedAmount);
+				const requestedExcludedUserIds = normalizeUserIds(data.excludedUserIds);
 
 			if (!title) {
 				throw new BadRequestError("Title is required.");
@@ -478,16 +502,31 @@ routerAdd(
 				throw new BadRequestError("Options must be distinct.");
 			}
 
-			e.app.runInTransaction((txApp) => {
-				const user = txApp.findRecordById("users", auth.id);
-				const balance = user.getInt("wallet_balance");
-				const createdAt = new Date().toISOString();
+				e.app.runInTransaction((txApp) => {
+					const user = txApp.findRecordById("users", auth.id);
+					const balance = user.getInt("wallet_balance");
+					const createdAt = new Date().toISOString();
+					const excludedUserIds = [];
 
-				if (seedAmount > balance) {
-					throw new BadRequestError("Not enough wallet balance for that starter pot.");
-				}
+					if (seedAmount > balance) {
+						throw new BadRequestError("Not enough wallet balance for that starter pot.");
+					}
 
-				const bets = txApp.findCollectionByNameOrId("bets");
+					for (const excludedUserId of requestedExcludedUserIds) {
+						if (excludedUserId === user.id) {
+							continue;
+						}
+
+						try {
+							txApp.findRecordById("users", excludedUserId);
+						} catch {
+							throw new BadRequestError("One of the excluded people could not be found.");
+						}
+
+						excludedUserIds.push(excludedUserId);
+					}
+
+					const bets = txApp.findCollectionByNameOrId("bets");
 				const betOptions = txApp.findCollectionByNameOrId("bet_options");
 				const wagers = txApp.findCollectionByNameOrId("wagers");
 				const firstSeed = Math.ceil(seedAmount / 2);
@@ -508,12 +547,13 @@ routerAdd(
 				bet.set("created_at", createdAt);
 				bet.set("close_time", new Date(`${closeDate}T18:00:00.000Z`).toISOString());
 				bet.set("creator_seed_amount", seedAmount);
-				bet.set("burned_on_settlement", 0);
-				bet.set("creation_bonus_awarded", true);
-				bet.set("engagement_bonus_awarded", false);
-				bet.set("settlement_bonus_awarded", false);
-				bet.set("seed_refund_awarded", false);
-				txApp.save(bet);
+					bet.set("burned_on_settlement", 0);
+					bet.set("creation_bonus_awarded", true);
+					bet.set("engagement_bonus_awarded", false);
+					bet.set("settlement_bonus_awarded", false);
+					bet.set("seed_refund_awarded", false);
+					bet.set("excluded_user_ids", excludedUserIds.join(","));
+					txApp.save(bet);
 
 				const firstOption = new Record(betOptions);
 				firstOption.set("bet_id", bet.id);
@@ -607,10 +647,21 @@ routerAdd(
 				throw new BadRequestError("Minimum playful conviction is 10 tokens.");
 			}
 
-			e.app.runInTransaction((txApp) => {
-				const user = txApp.findRecordById("users", auth.id);
-				const bet = txApp.findRecordById("bets", betId);
-				const option = txApp.findRecordById("bet_options", optionId);
+				e.app.runInTransaction((txApp) => {
+					const parseUserIds = (value) => {
+						if (!value) {
+							return [];
+						}
+
+						return value
+							.split(",")
+							.map((entry) => entry.trim())
+							.filter(Boolean);
+					};
+
+					const user = txApp.findRecordById("users", auth.id);
+					const bet = txApp.findRecordById("bets", betId);
+					const option = txApp.findRecordById("bet_options", optionId);
 				const balance = user.getInt("wallet_balance");
 				const createdAt = new Date().toISOString();
 
@@ -626,9 +677,13 @@ routerAdd(
 					throw new BadRequestError("This market has already been settled.");
 				}
 
-				if (bet.getString("creator_id") === user.id) {
-					throw new BadRequestError("Creators can't bet on their own market.");
-				}
+					if (bet.getString("creator_id") === user.id) {
+						throw new BadRequestError("Creators can't bet on their own market.");
+					}
+
+					if (parseUserIds(bet.getString("excluded_user_ids")).includes(user.id)) {
+						throw new BadRequestError("The creator excluded you from this market.");
+					}
 
 				if (amount > balance) {
 					throw new BadRequestError("You don't have enough tokens for that move.");
