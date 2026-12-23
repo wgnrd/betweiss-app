@@ -1,90 +1,54 @@
 # Betweiss
 
-Betweiss is now wired for a PocketBase-backed first milestone: auth, persisted wallets, bets, wagers, daily claims, creator rewards, settlement burn, and seed refunds.
+An office prediction market with play tokens. Anyone can open a bet, everyone else backs a side, and the odds move with every wager. No real money involved.
 
-## Frontend
+![A market with two sides, their share of the pool and the current payout](docs/screenshots/market.png)
 
-Install dependencies and run the Svelte app:
+## How it works
+
+- **Tokens:** new players start with a small wallet and can claim a daily drip. Claiming on consecutive days builds a streak.
+- **Bets:** the creator writes the question and its two sides, sets a closing time and seeds the pool. Creators can't bet on their own market, and can exclude people who already know the answer.
+- **Odds:** payouts follow the pool. The smaller a side's share, the more it pays.
+- **Settling:** after closing time the creator picks the winning side. 10% of the pool is burned and the rest is shared among the winners. A bet that no longer makes sense can be cancelled and refunded.
+- **Leaderboard:** a monthly ranking of tokens earned, with past months to look back on.
+
+| Home | Leaderboard |
+| --- | --- |
+| ![Home page with wallet and streak](docs/screenshots/home.png) | ![Monthly leaderboard](docs/screenshots/leaderboard.png) |
+
+The screenshots show made-up people and bets.
+
+## Built with
+
+- [SvelteKit](https://svelte.dev) (Svelte 5, TypeScript), built as a static site
+- [Tailwind CSS](https://tailwindcss.com) and [Bits UI](https://bits-ui.com)
+- [PocketBase](https://pocketbase.io) for accounts, data and the game rules
+
+The browser never writes bets or wagers directly. Those collections are read-only for clients, and every move goes through a server route in [`pocketbase/pb_hooks/main.pb.js`](pocketbase/pb_hooks/main.pb.js) that checks the rules and updates wallets in one transaction.
+
+## Run it locally
+
+You need Node 22, pnpm and Docker.
 
 ```sh
 pnpm install
-pnpm dev
-```
-
-Set the PocketBase base URL in `.env` if you aren't using the default local server:
-
-```sh
-PUBLIC_POCKETBASE_URL=http://127.0.0.1:8090
-```
-
-## PocketBase
-
-This repo includes PocketBase bootstrap files under [pocketbase/pb_migrations](./pocketbase/pb_migrations/20260320_000001_betweiss.js) and [pocketbase/pb_hooks](./pocketbase/pb_hooks/main.pb.js), plus a Docker-based dev server.
-
-Start PocketBase locally with Docker:
-
-```sh
 pnpm pocketbase:up
 ```
 
-Or directly:
+Then, in a second terminal:
 
 ```sh
-docker compose up --build pocketbase
+pnpm dev
 ```
 
-PocketBase will be available at [http://127.0.0.1:8090](http://127.0.0.1:8090) and the admin UI at [http://127.0.0.1:8090/_/](http://127.0.0.1:8090/_/).
+The app runs at <http://localhost:5173>, PocketBase at <http://127.0.0.1:8090> with its admin UI at <http://127.0.0.1:8090/_/>. Migrations are applied on start, and data is stored in `pocketbase/pb_data`.
 
-The local Docker Compose file now publishes port `8090` to your host and runs `migrate up` before starting PocketBase, so the frontend can talk to the backend immediately.
+To use another PocketBase server, copy `.env.example` to `.env` and change `PUBLIC_POCKETBASE_URL`.
 
-The Docker setup:
+`pnpm check` runs the type checks. `pnpm pocketbase:down` stops PocketBase.
 
-- persists data in `./pocketbase/pb_data`
-- mounts `pb_hooks` live into the container
-- mounts `pb_migrations` live into the container
+## Deploy
 
-Stop it with:
+[`docker-compose.coolify.yml`](docker-compose.coolify.yml) runs the whole stack, for example on [Coolify](https://coolify.io): nginx serves the frontend and passes `/api` and `/_/` on to PocketBase, so one domain is enough. Attach the domain to the `frontend` service and keep `pocketbase` internal.
 
-```sh
-pnpm pocketbase:down
-```
-
-The server-side routes added in `pb_hooks/main.pb.js` are:
-
-- `POST /api/betweiss/claim-daily-drip`
-- `POST /api/betweiss/create-bet`
-- `POST /api/betweiss/place-wager`
-- `POST /api/betweiss/settle-bet`
-
-## Verification
-
-Frontend integration currently passes:
-
-```sh
-pnpm check
-```
-
-## Coolify
-
-For a one-go Coolify deployment, use [`docker-compose.coolify.yml`](./docker-compose.coolify.yml) as a Docker Compose application from your private Git repo.
-
-This stack:
-
-- builds the SvelteKit frontend as a static site
-- serves it through nginx
-- runs PocketBase in the same Coolify application
-- proxies `/api`, `/_/`, and `/pb_public` from nginx to PocketBase
-- can be locked down to specific client IPs in `docker/nginx.conf`
-
-That means you can use a single public domain for both the UI and PocketBase API/admin.
-
-After creating the app in Coolify:
-
-1. choose the repository and set the compose file path to `docker-compose.coolify.yml`
-2. attach your public domain to the `frontend` service
-3. keep the `pocketbase` service internal only
-4. add your Git webhook in Coolify so pushes trigger redeploys
-
-The included nginx config currently allows only `203.0.113.10` and `203.0.113.11`. All other client IPs receive `403 Forbidden`.
-
-The frontend will use `PUBLIC_POCKETBASE_URL` if you set it, otherwise it will default to the same origin as the site.
+Set `ALLOWED_IPS` to the addresses that may open the site, such as `203.0.113.10, 198.51.100.0/24`, or to `all`. The stack doesn't start without it.

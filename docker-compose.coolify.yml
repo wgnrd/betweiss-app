@@ -5,6 +5,8 @@ services:
       dockerfile: Dockerfile.frontend
     depends_on:
       - pocketbase
+    environment:
+      ALLOWED_IPS: ${ALLOWED_IPS:?set to a list of IPs/CIDRs, or all}
     expose:
       - "80"
     restart: unless-stopped
