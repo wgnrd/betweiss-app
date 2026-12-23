@@ -1,3 +1,21 @@
+// Sign-up is open to clients, so the server sets the game fields itself and
+// ignores whatever the request sent. Keep in sync with STARTING_BALANCE in
+// src/lib/market.ts.
+onRecordCreateRequest((e) => {
+	if (!e.hasSuperuserAuth()) {
+		const startingBalance = 600;
+
+		e.record.set("wallet_balance", startingBalance);
+		e.record.set("total_claimed", startingBalance);
+		e.record.set("total_burned", 0);
+		e.record.set("last_claim_day", "");
+		e.record.set("claim_streak", 0);
+		e.record.set("best_claim_streak", 0);
+	}
+
+	e.next();
+}, "users");
+
 routerAdd(
 	"POST",
 	"/api/betweiss/claim-daily-drip",
