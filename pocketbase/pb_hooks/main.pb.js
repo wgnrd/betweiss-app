@@ -22,7 +22,7 @@ routerAdd(
 	(e) => {
 		try {
 			const auth = e.auth;
-			const dailyDrip = 150;
+			const dailyDrip = 100;
 
 			if (!auth) {
 				throw new UnauthorizedError("Sign in first.");
